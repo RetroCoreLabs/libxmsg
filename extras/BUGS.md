@@ -25,6 +25,27 @@ capture a host program that sets a mixed table.
 uses 1; S3-CONFIG's screen sets 7 with BRKMAX 1 and a table of all ones, and after the first
 typed byte D100 sets 0.
 
+## B2 - after a DEL inside typed input, the rest was never sent (cause not known)
+
+**Where:** `src/libxmsg/tad/tad_asker.c`, `tad_asker_write()` and `is_break_char()`; or the host.
+
+**What:** reported 2026-12-07 from a lane 2 measurement (repository new-planc,
+`docs/measurements/tad-driver-wire-2026-12-07.md`, section 7). With `host_tad_telnet`, the keys
+`a b DEL c CR` went out as one data message `01 03 E1 E2 FF` (a, b, DEL with parity). The host
+sent no further request for input (RFI), so `c CR` stayed waiting in the asker.
+
+**What is known:** the message is what the asker is written to send: under break strategy 1 DEL
+ends a piece of input, and one message goes out per RFI. SINTRAN's TAD driver sends an RFI when an
+input call finds its buffer empty (`SNDRFI`, called from `BDGET`, `BB4INW` and `BB8INP` in
+`RP-P2-TAD.NPL`).
+
+**Not known:** which program was reading and with which input call, whether it asked for more after
+the three bytes, whether DEL is a break character in SINTRAN's strategy 1 (taken from the Monitor
+Calls manual, never captured with a DEL), and what SINTRAN's own CONNECT-TO sends for the same keys.
+
+**Next:** the frames of that session around the three bytes and the prompt it was at; then a
+capture of CONNECT-TO typing the same keys.
+
 # libcosmos
 
 ## C1 - the character after the apostrophe in a read open is not understood
