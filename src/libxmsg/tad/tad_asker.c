@@ -10,6 +10,7 @@
 
 #include "libxmsg/log/xmsg_log.h"
 #include "libxmsg/xmsg_endian.h"
+#include "libxmsg/xmsg_time.h"
 #include "libxmsg/xrout/xrout_letter.h"
 
 /* ------------------------------------------------------------------------------------------ */
@@ -425,7 +426,7 @@ static void asker_tick(XmsgSession *s, uint32_t now_ms)
     TadAsker *a = (TadAsker *)s;
 
     if (a->state == TAD_ASKER_CONNECTING &&
-        (uint32_t)(now_ms - a->state_since_ms) >= a->cfg.connect_timeout_ms)
+        xmsg_elapsed_ms(now_ms, a->state_since_ms) >= a->cfg.connect_timeout_ms)
     {
         XMSG_LOG(XMSG_LOG_TAD, XMSG_LOG_ERROR, "no answer to the connect letter in %u ms",
                  (unsigned)a->cfg.connect_timeout_ms);
@@ -433,7 +434,7 @@ static void asker_tick(XmsgSession *s, uint32_t now_ms)
         return;
     }
     if (a->inflight == TAD_SEND_LETTER && !a->resync_tried &&
-        (uint32_t)(now_ms - a->inflight_since_ms) >= a->cfg.ack_timeout_ms)
+        xmsg_elapsed_ms(now_ms, a->inflight_since_ms) >= a->cfg.ack_timeout_ms)
     {
         /* The host dropped our first frame in silence: its count for us is ahead of ours (see
          * xmsg_node_resync). Ask it to start again at 0; when it replies, the node calls
@@ -450,7 +451,7 @@ static void asker_tick(XmsgSession *s, uint32_t now_ms)
         }
     }
     if (a->inflight != TAD_SEND_NONE &&
-        (uint32_t)(now_ms - a->inflight_since_ms) >= a->cfg.ack_timeout_ms)
+        xmsg_elapsed_ms(now_ms, a->inflight_since_ms) >= a->cfg.ack_timeout_ms)
     {
         XMSG_LOG(XMSG_LOG_TAD, XMSG_LOG_ERROR, "frame 0x%04X not acknowledged in %u ms",
                  a->inflight_flags1, (unsigned)a->cfg.ack_timeout_ms);

@@ -5,6 +5,7 @@
  * Copyright (c) 2026 Ronny Hansen
  */
 #include "libxmsg/term/term_escape.h"
+#include "libxmsg/xmsg_time.h"
 
 #include <string.h>
 
@@ -30,7 +31,7 @@ int term_escape_byte(TermEscape *e, uint8_t b, uint32_t now_ms, uint8_t out[2], 
     if (e->held)
     {
         e->held = false;
-        if ((uint32_t)(now_ms - e->held_at_ms) >= e->timeout_ms)
+        if (xmsg_elapsed_ms(now_ms, e->held_at_ms) >= e->timeout_ms)
         {
             *escape = true; /* the wait ran out before this byte: the held ESC was the key */
         }
@@ -55,7 +56,7 @@ bool term_escape_poll(TermEscape *e, uint32_t now_ms)
     {
         return false;
     }
-    if ((uint32_t)(now_ms - e->held_at_ms) < e->timeout_ms)
+    if (xmsg_elapsed_ms(now_ms, e->held_at_ms) < e->timeout_ms)
     {
         return false;
     }

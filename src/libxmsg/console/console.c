@@ -17,6 +17,7 @@
 
 #include "libxmsg/log/xmsg_log.h"
 #include "libxmsg/xmsg_errors.h"
+#include "libxmsg/xmsg_time.h"
 
 #define BS  0x08u
 #define DEL 0x7Fu
@@ -1001,7 +1002,7 @@ static void cmd_who(ConsoleSession *self, uint32_t now_ms)
         e.user =
             (h->cfg.mode == CONSOLE_MODE_DIRECT) ? "(direct)" : (c->logged_in ? c->user : NULL);
         e.remote = c->remote;
-        e.connected_s = (now_ms - c->connected_ms) / 1000u;
+        e.connected_s = xmsg_elapsed_ms(now_ms, c->connected_ms) / 1000u;
         e.system = (c->phase == CONSOLE_PH_SESSION) ? c->system : NULL;
         e.session_state = console_onward_name(c->onward);
         e.is_self = (c == self);

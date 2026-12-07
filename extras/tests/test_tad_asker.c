@@ -679,6 +679,35 @@ static void silent_host_times_out(void)
     CHECK_EQ(s_host.count, 1);
 }
 
+/* A program may read its clock more than once per pass, so a tick can carry a time 1 ms older than
+ * the one a frame went out with. Measured 2026-12-07 (repository new-planc,
+ * docs/measurements/tad-del-keys-2026-12-07.md, case F): host_tad_telnet typed with a fresh time,
+ * then ticked the node with the time read at the top of its loop, and the asker failed "not
+ * acknowledged in 10000 ms" 11 ms after the frame left. An older time is no time passed. */
+static void a_tick_older_than_the_send_is_no_time_passed(void)
+{
+    uint32_t now = bring_up(0x00F8);
+    asker_start(now + 5);
+    xmsg_node_tick(&s_a, now + 5); /* the letter goes out, stamped now + 5 */
+    CHECK(s_asker.inflight != TAD_SEND_NONE);
+    /* Only our side ticks, so nothing is acknowledged yet: both the connect timer and the
+     * acknowledgement timer see the older times. */
+    xmsg_node_tick(&s_a, now + 4);
+    xmsg_node_tick(&s_a, now);
+    CHECK_EQ(s_asker.state, TAD_ASKER_CONNECTING);
+    CHECK(s_asker.inflight != TAD_SEND_NONE);
+    CHECK_EQ(s_asker.stats.resyncs, 0);
+    /* The real limit still holds, counted from the send. */
+    uint32_t t = now + 5;
+    while (s_asker.state == TAD_ASKER_CONNECTING && t - (now + 5) < 40000)
+    {
+        pump(++t);
+    }
+    CHECK_EQ(s_asker.state, TAD_ASKER_FAILED);
+    CHECK_EQ(s_asker.error, XMSG_ETIMEDOUT);
+    CHECK(t - (now + 5) >= 30000 && t - (now + 5) < 30010);
+}
+
 static void xense_resends_and_other_errors_fail(void)
 {
     uint32_t now = bring_up(0x00F8);
@@ -1244,6 +1273,7 @@ int main(void)
     letter_to_a_system_beyond_the_neighbour_names_the_target();
     refused_letter_fails_with_the_xrout_code();
     silent_host_times_out();
+    a_tick_older_than_the_send_is_no_time_passed();
     xense_resends_and_other_errors_fail();
     letter_is_sent_again_after_a_host_restart();
     hangup_before_the_port_goes_out_with_the_port();

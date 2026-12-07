@@ -25,26 +25,32 @@ capture a host program that sets a mixed table.
 uses 1; S3-CONFIG's screen sets 7 with BRKMAX 1 and a table of all ones, and after the first
 typed byte D100 sets 0.
 
-## B2 - after a DEL inside typed input, the rest was never sent (cause not known)
+## B2 - a TAD session failed "not acknowledged in 10000 ms" 11 ms after a frame left (fixed, awaiting a live re-run)
 
-**Where:** `src/libxmsg/tad/tad_asker.c`, `tad_asker_write()` and `is_break_char()`; or the host.
+**Where:** every library timer that subtracted times as unsigned numbers: `tad_asker.c`,
+`tad_responder.c`, `term_escape.c`, `term_keyseq.c`, `xrout_walk.c`, `xrout_names_walk.c`,
+`console.c` (a display only) and libcosmos `fa_client.c`.
 
-**What:** reported 2026-12-07 from a lane 2 measurement (repository new-planc,
-`docs/measurements/tad-driver-wire-2026-12-07.md`, section 7). With `host_tad_telnet`, the keys
-`a b DEL c CR` went out as one data message `01 03 E1 E2 FF` (a, b, DEL with parity). The host
-sent no further request for input (RFI), so `c CR` stayed waiting in the asker.
+**What was reported (2026-12-07):** after the keys `a b DEL c CR` the rest of the input seemed never
+to be sent. The full measurement (repository new-planc,
+`docs/measurements/tad-del-keys-2026-12-07.md`) showed SINTRAN is not at fault: in 9 tries at four
+prompts it answered the three bytes `E1 E2 FF` within 0.1 s with `^` and a request for input, and
+read the line as `AC`. The one real failure was ours (case F, typing ahead, 1 of 3): the asker
+logged `frame 0x00A9 not acknowledged in 10000 ms` 11 ms after sending it.
 
-**What is known:** the message is what the asker is written to send: under break strategy 1 DEL
-ends a piece of input, and one message goes out per RFI. SINTRAN's TAD driver sends an RFI when an
-input call finds its buffer empty (`SNDRFI`, called from `BDGET`, `BB4INW` and `BB8INP` in
-`RP-P2-TAD.NPL`).
+**Cause (read in the code):** `host_tad_telnet` reads its clock once at the top of each pass, but
+passes a fresh reading to `tad_asker_write`. The frame was stamped with the fresh time, then the same
+pass ticked the node with the earlier one. `(uint32_t)(now - since)` turned "1 ms earlier" into
+about 49 days, so the 10-second limit tripped at once. The node's own timers already used a signed
+difference and were not affected.
 
-**Not known:** which program was reading and with which input call, whether it asked for more after
-the three bytes, whether DEL is a break character in SINTRAN's strategy 1 (taken from the Monitor
-Calls manual, never captured with a DEL), and what SINTRAN's own CONNECT-TO sends for the same keys.
+**Fix:** `src/libxmsg/xmsg_time.h`, `xmsg_elapsed_ms()`: a time earlier than the start counts as no
+time passed; the 32-bit wrap still works. All the timers above use it. Tests:
+`a_tick_older_than_the_send_is_no_time_passed` (test_tad_asker, fails on the old code) and
+`elapsed_time_survives_the_wrap_and_an_older_time` (test_smoke).
 
-**Next:** the frames of that session around the three bytes and the prompt it was at; then a
-capture of CONNECT-TO typing the same keys.
+**Left open:** case F re-run on lane 2 with the fixed library, then this entry goes. The type 07
+message with word FFEDh that the asker sent after failing is not explained here.
 
 # libcosmos
 

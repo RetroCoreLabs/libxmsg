@@ -12,6 +12,7 @@
 
 #include "libxmsg/log/xmsg_log.h"
 #include "libxmsg/xmsg_endian.h"
+#include "libxmsg/xmsg_time.h"
 #include "libxmsg/xrout/xrout_letter.h"
 
 /** The kinds of frame the responder sends. */
@@ -545,7 +546,7 @@ static void resp_tick(XmsgSession *s, uint32_t now_ms)
     TadResponder *r = ((TadResponderPort *)s)->owner;
 
     if ((r->state == TAD_RESP_ACCEPTING || r->state == TAD_RESP_BRINGUP) &&
-        (uint32_t)(now_ms - r->state_since_ms) >= r->cfg.setup_timeout_ms)
+        xmsg_elapsed_ms(now_ms, r->state_since_ms) >= r->cfg.setup_timeout_ms)
     {
         XMSG_LOG(XMSG_LOG_TAD, XMSG_LOG_ERROR, "bring-up not finished in %u ms (state %s)",
                  (unsigned)r->cfg.setup_timeout_ms, tad_responder_state_name(r->state));
@@ -553,7 +554,7 @@ static void resp_tick(XmsgSession *s, uint32_t now_ms)
         return;
     }
     if (r->inflight != RS_NONE &&
-        (uint32_t)(now_ms - r->inflight_since_ms) >= r->cfg.ack_timeout_ms)
+        xmsg_elapsed_ms(now_ms, r->inflight_since_ms) >= r->cfg.ack_timeout_ms)
     {
         XMSG_LOG(XMSG_LOG_TAD, XMSG_LOG_ERROR, "frame 0x%04X not acknowledged in %u ms",
                  r->inflight_flags1, (unsigned)r->cfg.ack_timeout_ms);

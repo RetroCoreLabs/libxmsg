@@ -12,6 +12,7 @@
 #include "libxmsg/log/xmsg_log.h"
 #include "libxmsg/sintran/sintran_hdr.h"
 #include "libxmsg/xmsg_errors.h"
+#include "libxmsg/xmsg_time.h"
 
 /* XENSE ("your number is ahead") resends of one frame before giving up, as the TAD asker. */
 #define FA_CLIENT_XENSE_TRIES 3u
@@ -778,7 +779,7 @@ static void client_tick(XmsgSession *s, uint32_t now_ms)
     FaClient *c = (FaClient *)s;
 
     if (c->inflight.kind == FA_SEND_LETTER && !c->resync_tried &&
-        (uint32_t)(now_ms - c->inflight_since_ms) >= c->cfg.ack_timeout_ms)
+        xmsg_elapsed_ms(now_ms, c->inflight_since_ms) >= c->cfg.ack_timeout_ms)
     {
         /* As the TAD asker: the server may hold a count for us that is ahead of ours. Ask it to
          * start again at 0 once; the letter is sent again from client_on_peer_restart. */
@@ -791,7 +792,7 @@ static void client_tick(XmsgSession *s, uint32_t now_ms)
         }
     }
     if (c->inflight.kind != FA_SEND_NONE &&
-        (uint32_t)(now_ms - c->inflight_since_ms) >= c->cfg.ack_timeout_ms)
+        xmsg_elapsed_ms(now_ms, c->inflight_since_ms) >= c->cfg.ack_timeout_ms)
     {
         XMSG_LOG(XMSG_LOG_COSMOS, XMSG_LOG_ERROR, "fa client frame 0x%04X not acknowledged",
                  c->inflight_flags1);
@@ -801,7 +802,7 @@ static void client_tick(XmsgSession *s, uint32_t now_ms)
     if ((c->state == FA_CLIENT_CONNECTING || c->state == FA_CLIENT_RUNNING ||
          c->state == FA_CLIENT_FINISHING) &&
         c->inflight.kind == FA_SEND_NONE && c->q_count == 0u &&
-        (uint32_t)(now_ms - c->wait_since_ms) >= c->cfg.reply_timeout_ms)
+        xmsg_elapsed_ms(now_ms, c->wait_since_ms) >= c->cfg.reply_timeout_ms)
     {
         XMSG_LOG(XMSG_LOG_COSMOS, XMSG_LOG_ERROR, "fa client: no answer from the server in %u ms",
                  (unsigned)c->cfg.reply_timeout_ms);

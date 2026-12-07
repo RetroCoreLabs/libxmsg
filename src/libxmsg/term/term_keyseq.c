@@ -6,6 +6,7 @@
  * Copyright (c) 2026 Ronny Hansen
  */
 #include "libxmsg/term/term_keyseq.h"
+#include "libxmsg/xmsg_time.h"
 
 #include <string.h>
 
@@ -59,7 +60,7 @@ static void ks_release(TermKeyseq *k, TermKeyOut *out, bool whole)
 /* The waits, checked before each byte and on each poll. */
 static void ks_waits(TermKeyseq *k, uint32_t now_ms, TermKeyOut *out)
 {
-    uint32_t waited = (uint32_t)(now_ms - k->last_ms);
+    uint32_t waited = xmsg_elapsed_ms(now_ms, k->last_ms);
     if (k->held_len == 0u)
     {
         return;

@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: MIT
  * Copyright (c) 2026 Ronny Hansen
  */
+#include "libxmsg/xmsg_time.h"
 #include "libxmsg/xrout/xrout_walk.h"
 
 #include <string.h>
@@ -143,7 +144,7 @@ static void walk_tick(XmsgSession *s, uint32_t now_ms)
     {
         return;
     }
-    if ((uint32_t)(now_ms - w->since_ms) >= w->timeout_ms)
+    if (xmsg_elapsed_ms(now_ms, w->since_ms) >= w->timeout_ms)
     {
         XMSG_LOG(XMSG_LOG_XROUT, XMSG_LOG_WARN,
                  "routing walk: node %u gave no answer for system %u in %u ms", s->peer_node,

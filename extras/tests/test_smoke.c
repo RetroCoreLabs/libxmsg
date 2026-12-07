@@ -15,6 +15,7 @@
 #include "libxmsg/xmsg_config.h"
 #include "libxmsg/xmsg_endian.h"
 #include "libxmsg/xmsg_ports.h"
+#include "libxmsg/xmsg_time.h"
 #include "libxmsg/gen/sintran_wire.h"
 #include "libxmsg/gen/tad_wire.h"
 #include "libxmsg/gen/xrout_services.h"
@@ -57,6 +58,18 @@ static void endian_helpers_round_trip(void)
     CHECK_EQ(xmsg_be32_read(buf), 0x0100014Bu);
 }
 
+/* xmsg_time.h: the 32-bit clock wraps, and a time a little older than the start is no time. */
+static void elapsed_time_survives_the_wrap_and_an_older_time(void)
+{
+    CHECK_EQ(xmsg_elapsed_ms(1500u, 1000u), 500u);
+    CHECK_EQ(xmsg_elapsed_ms(1000u, 1000u), 0u);
+    CHECK_EQ(xmsg_elapsed_ms(999u, 1000u), 0u);              /* 1 ms older: none passed */
+    CHECK_EQ(xmsg_elapsed_ms(0u, 0xFFFFFFF0u), 16u);         /* across the wrap */
+    CHECK_EQ(xmsg_elapsed_ms(0xFFFFFFF0u, 5u), 0u);          /* older, across the wrap */
+    CHECK_EQ(xmsg_elapsed_ms(0x7FFFFFFFu, 0u), 0x7FFFFFFFu); /* the longest that counts */
+    CHECK_EQ(xmsg_elapsed_ms(0x80000000u, 0u), 0u);
+}
+
 static void config_defaults_are_visible(void)
 {
     CHECK(XMSG_MAX_SESSIONS >= 1);
@@ -79,5 +92,6 @@ int main(void)
     generated_constants_match_the_registry();
     endian_helpers_round_trip();
     config_defaults_are_visible();
+    elapsed_time_survives_the_wrap_and_an_older_time();
     TEST_DONE();
 }
