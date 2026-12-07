@@ -10,7 +10,7 @@ machine over XMSG: log in to it as a terminal, and (optionally) move files to an
 
 ![A user on telnet reaches a board running libxmsg over TCP; the board reaches a SINTRAN III machine over an HDLC line](extras/assets/overview.svg)
 
-[What you can use it for](#what-you-can-use-it-for) · [Status](#status) · [Quick start](#quick-start) · [Building](#building-from-source) · [About XMSG](#about-xmsg) · [Documentation](#documentation)
+[What you can use it for](#what-you-can-use-it-for) · [The libraries](#the-libraries) · [Status](#status) · [Quick start](#quick-start) · [Building](#building-from-source) · [About XMSG](#about-xmsg) · [Documentation](#documentation)
 
 The reference for every call is on the [documentation site](https://retrocorelabs.github.io/libxmsg/);
 the source, issues and releases are on [GitHub](https://github.com/RetroCoreLabs/libxmsg).
@@ -105,6 +105,61 @@ flowchart TB
   and SIZE onto the file-access operations, so any PC file manager can reach the ND machine.
 - **Developing against an emulator**: everything runs first against nd100x over a TCP port.
 
+## The libraries
+
+Four libraries live in this repository. Each uses the one below it: **libcosmos, then libxmsg,
+then libhdlc**. libxmsg_tcp is optional and only moves bytes for libxmsg.
+
+![The four libraries, the programs that use them, and the path to a SINTRAN machine](extras/assets/library-map.svg)
+
+| Library | Folder | CMake target | What it does | State |
+|---|---|---|---|---|
+| libhdlc | [src/libhdlc](src/libhdlc/README.md) | `hdlc::hdlc` | frames on a line; the ESP32-S2 line driver | in use; one Pico limitation (L-PICO) |
+| libxmsg | [src/libxmsg](src/libxmsg/README.md) | `xmsg::xmsg` | link, messages, names, terminal sessions, console | in use; one terminal input gap (B1) |
+| libcosmos | [src/libcosmos](src/libcosmos/README.md) | `cosmos::cosmos` | files on a SINTRAN machine | client only; defects C1 to C3; no server |
+| libxmsg_tcp | [src/libxmsg_tcp](src/libxmsg_tcp/README.md) | `xmsg::tcp` | HDLC over TCP for PC programs | new; not yet tried against nd100x |
+
+Every folder has its own README: [src](src/README.md), [examples](examples/README.md) and
+[extras](extras/README.md) (with [tests](extras/tests/README.md), [tools](extras/tools/README.md),
+[protocols](extras/protocols/README.md) and [notes](extras/docs/README.md)).
+
+### Who uses them
+
+| Program | Repository | Uses |
+|---|---|---|
+| HDLCGW, an ESP32-S2 line gateway | HDLCGW | libhdlc |
+| XMSGGW, an ESP32-S2 XMSG node with telnet and FTP | HDLCGW | libhdlc, libxmsg, libcosmos |
+| RC422Dev, a Raspberry Pi Pico line adapter | RC422Dev | libhdlc |
+| ndmonlib's network side | ndmonlib | libhdlc, libxmsg |
+| host_tad_telnet | [here](examples/host_tad_telnet/README.md) | libhdlc, libxmsg |
+
+### How it relates to ndmonlib (libmon)
+
+[ndmonlib](https://github.com/RetroCoreLabs/ndmonlib), whose library target is `mon`, answers the
+SINTRAN III monitor calls of programs running in nd100x, nd500x and sintranx. The two solve
+different halves of XMSG:
+
+| | ndmonlib | libxmsg |
+|---|---|---|
+| Whose side it plays | the operating system **inside** the emulated machine: the XMSG monitor call, ports, message buffers, XROUT names | the **wire** between two machines: framing, LAPB, datagrams and their numbering |
+| Needs the other | only to reach another system | never: libxmsg does not depend on ndmonlib |
+
+```mermaid
+flowchart TB
+    P["A program in the emulated machine"] -->|"XMSG monitor call"| M["ndmonlib: mon<br/>ports, messages, XROUT"]
+    M -->|"message for another system"| N["ndmonlib: mon_xmsg_net"]
+    N --> X["libxmsg + libhdlc<br/>datagrams, LAPB, framing"]
+    X -->|"bytes"| H["The host program's transport<br/>(TCP or serial)"]
+    H --> O["Another SINTRAN system"]
+```
+
+Messages between programs on one emulated machine stay inside ndmonlib and use none of this
+repository. Only `mon_xmsg_net`, a separate library inside ndmonlib, links libxmsg, and it is
+built only when ndmonlib's `NDMONLIB_WITH_LIBXMSG` option is on. ndmonlib keeps no sockets: the
+host program owns the transport. ndmonlib's `docs/plan-xmsg.md` says what is built there.
+
+A change in libxmsg can therefore reach sintranx, nd100x and nd500x through ndmonlib.
+
 ## Status
 
 Version 0.3.5 - the link, the datagrams and the terminal session are written, tested against
@@ -128,6 +183,10 @@ reachable.
 - **Console:** one login and command line for every way a user arrives (telnet, USB, an incoming
   CONNECT-TO): users and passwords, CONNECT, LIST, NAMES, WHO, INFO, `HELP <command>` and TAB
   completion of the command word. The XMSGGW gateway runs it on an ESP32-S2.
+- **TCP transport** (`xmsg::tcp`): listen or connect; tested between two library nodes, not yet
+  against nd100x.
+- **Tests, 7 December 2026:** 32 tests with libcosmos on; 29 pass and 3 need a running nd100x and
+  are skipped. The GitHub build passes on Linux, Windows (MinGW) and macOS.
 - **Still to come:** the ESP32 and Pico examples in this repository, the COSMOS file server, and
   the FTP command core.
 
@@ -279,8 +338,8 @@ The CMake entry point is `src/CMakeLists.txt`; the file at the repository root o
 
 | Option | Default | Meaning |
 |---|---|---|
-| `XMSG_WITH_COSMOS` | OFF | Also build `libcosmos`, the COSMOS file-access client and server |
-| `XMSG_WITH_FTP` | OFF | Also build the FTP command core (needs `XMSG_WITH_COSMOS`) |
+| `XMSG_WITH_COSMOS` | OFF | Also build `libcosmos`, the COSMOS file-access client |
+| `XMSG_WITH_FTP` | OFF | Also build the FTP command core (needs `XMSG_WITH_COSMOS`). Reserved: no FTP code exists yet |
 | `XMSG_WITH_TCP` | ON when top level | Also build `xmsg::tcp`, HDLC over TCP (listen or connect) for PC programs, `src/libxmsg_tcp/xmsg_tcp.h`; the core library has no sockets |
 | `LIBXMSG_WITH_XMSG` | `ON` | `OFF` builds only libhdlc (`hdlc::hdlc`), for a project that needs the HDLC code alone |
 | `XMSG_BUILD_TESTS` | ON when top level | The CTest unit tests |
@@ -294,7 +353,7 @@ The CMake entry point is `src/CMakeLists.txt`; the file at the repository root o
 `src/`). Add it to the IDE from the repository URL or from a release zip.
 
 **Raspberry Pi Pico:** a Pico SDK project adds the repository with `add_subdirectory` and links
-`xmsg::xmsg`; the examples under `examples/` show the wiring.
+`xmsg::xmsg`. There is no Pico example here yet; RC422Dev shows a Pico build that uses libhdlc alone.
 
 ## About XMSG
 
@@ -407,7 +466,7 @@ CMake, or if the build or a test fails.
 - libhdlc (`src/libhdlc`, moved in from RetroCoreLabs/libhdlc on 2026-11-10 with its history): ALL
   the HDLC code - bit-level framing, CRC-16, the RFC 1662 byte framing, ring buffers. It is its own
   CMake target, `hdlc::hdlc`, and its own header, `libhdlc.h`; its notes are in
-  `extras/docs/libhdlc/`.
+  [extras/docs/libhdlc/](extras/docs/libhdlc/README.md).
 
 ## Contributing
 

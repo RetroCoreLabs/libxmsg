@@ -42,7 +42,8 @@ The house C standard applies in full; the short version:
  - **No allocation after start-up, no threads, no blocking calls** inside `src/`. Buffers are in the
    caller's structs or sized at compile time (`src/libxmsg/xmsg_config.h`).
  - **No `printf`, `exit`, `malloc` or any file or socket call** inside `src/`. Diagnostics go
-   through the `XMSG_LOG` macro and the log port; everything else comes through a port.
+   through the `XMSG_LOG` macro and the log port; everything else comes through a port. The one
+   exception is the separate, optional TCP transport in `src/libxmsg_tcp`, which uses sockets.
  - **Banned functions**: `gets`, `strcpy`, `strcat`, `sprintf`, `vsprintf`, `strncpy`, `atoi`,
    `atol`, `atof`, `alloca`, `system`. CI greps for them.
  - **Fixed-width types** for anything that is a wire field or a buffer; `int` for counts and

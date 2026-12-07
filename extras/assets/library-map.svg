@@ -1,0 +1,150 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1500 1200" width="1500" height="1200" font-family="Segoe UI, Arial, sans-serif">
+<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#64748b"/></marker></defs>
+<rect x="0" y="0" width="1500" height="1200" rx="0" fill="#f8fafc" stroke="#f8fafc" stroke-width="1.6" />
+<text x="40" y="48" font-size="28" fill="#0f172a" font-weight="bold" text-anchor="start" >The HDLC, XMSG and COSMOS libraries</text>
+<text x="40" y="74" font-size="14" fill="#64748b" font-weight="normal" text-anchor="start" >All four live in one repository, RetroCoreLabs/libxmsg. State of 7 December 2026.</text>
+<text x="40" y="112" font-size="13" fill="#64748b" font-weight="bold" text-anchor="start" >WHO USES THEM</text>
+<rect x="40" y="126" width="272" height="150" rx="12" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.6" />
+<text x="56" y="152" font-size="17" fill="#0f172a" font-weight="bold" text-anchor="start" >HDLCGW</text>
+<text x="56" y="174" font-size="12.5" fill="#334155" font-weight="normal" text-anchor="start" >ESP32-S2: passes line frames</text>
+<text x="56" y="191" font-size="12.5" fill="#334155" font-weight="normal" text-anchor="start" >to a PC over USB or WiFi</text>
+<rect x="56" y="204" width="58" height="21" rx="10" fill="#0f766e" stroke="#0f766e" stroke-width="1.6" />
+<text x="85.0" y="219" font-size="11.5" fill="#ffffff" font-weight="bold" text-anchor="middle" >libhdlc</text>
+<text x="56" y="246" font-size="11.5" fill="#64748b" font-weight="normal" text-anchor="start" >repo HDLCGW</text>
+<rect x="327" y="126" width="272" height="150" rx="12" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.6" />
+<text x="343" y="152" font-size="17" fill="#0f172a" font-weight="bold" text-anchor="start" >XMSGGW</text>
+<text x="343" y="174" font-size="12.5" fill="#334155" font-weight="normal" text-anchor="start" >ESP32-S2: its own XMSG node,</text>
+<text x="343" y="191" font-size="12.5" fill="#334155" font-weight="normal" text-anchor="start" >telnet, FTP, file copy</text>
+<rect x="343" y="204" width="58" height="21" rx="10" fill="#0f766e" stroke="#0f766e" stroke-width="1.6" />
+<text x="372.0" y="219" font-size="11.5" fill="#ffffff" font-weight="bold" text-anchor="middle" >libhdlc</text>
+<rect x="407" y="204" width="58" height="21" rx="10" fill="#1d4ed8" stroke="#1d4ed8" stroke-width="1.6" />
+<text x="436.0" y="219" font-size="11.5" fill="#ffffff" font-weight="bold" text-anchor="middle" >libxmsg</text>
+<rect x="471" y="204" width="70" height="21" rx="10" fill="#7c3aed" stroke="#7c3aed" stroke-width="1.6" />
+<text x="506.0" y="219" font-size="11.5" fill="#ffffff" font-weight="bold" text-anchor="middle" >libcosmos</text>
+<text x="343" y="246" font-size="11.5" fill="#64748b" font-weight="normal" text-anchor="start" >repo HDLCGW</text>
+<rect x="614" y="126" width="272" height="150" rx="12" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.6" />
+<text x="630" y="152" font-size="17" fill="#0f172a" font-weight="bold" text-anchor="start" >RC422Dev</text>
+<text x="630" y="174" font-size="12.5" fill="#334155" font-weight="normal" text-anchor="start" >Pi Pico: HDLC line adapter</text>
+<text x="630" y="191" font-size="12.5" fill="#334155" font-weight="normal" text-anchor="start" >(builds libhdlc alone)</text>
+<rect x="630" y="204" width="58" height="21" rx="10" fill="#0f766e" stroke="#0f766e" stroke-width="1.6" />
+<text x="659.0" y="219" font-size="11.5" fill="#ffffff" font-weight="bold" text-anchor="middle" >libhdlc</text>
+<text x="630" y="246" font-size="11.5" fill="#64748b" font-weight="normal" text-anchor="start" >repo RC422Dev</text>
+<rect x="901" y="126" width="272" height="150" rx="12" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.6" />
+<text x="917" y="152" font-size="17" fill="#0f172a" font-weight="bold" text-anchor="start" >ndmonlib</text>
+<text x="917" y="174" font-size="12.5" fill="#334155" font-weight="normal" text-anchor="start" >SINTRAN calls (libmon);</text>
+<text x="917" y="191" font-size="12.5" fill="#334155" font-weight="normal" text-anchor="start" >links to other systems</text>
+<rect x="917" y="204" width="58" height="21" rx="10" fill="#0f766e" stroke="#0f766e" stroke-width="1.6" />
+<text x="946.0" y="219" font-size="11.5" fill="#ffffff" font-weight="bold" text-anchor="middle" >libhdlc</text>
+<rect x="981" y="204" width="58" height="21" rx="10" fill="#1d4ed8" stroke="#1d4ed8" stroke-width="1.6" />
+<text x="1010.0" y="219" font-size="11.5" fill="#ffffff" font-weight="bold" text-anchor="middle" >libxmsg</text>
+<text x="917" y="246" font-size="11.5" fill="#64748b" font-weight="normal" text-anchor="start" >repo ndmonlib</text>
+<rect x="1188" y="126" width="272" height="150" rx="12" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.6" />
+<text x="1204" y="152" font-size="17" fill="#0f172a" font-weight="bold" text-anchor="start" >host_tad_telnet</text>
+<text x="1204" y="174" font-size="12.5" fill="#334155" font-weight="normal" text-anchor="start" >PC example: telnet in,</text>
+<text x="1204" y="191" font-size="12.5" fill="#334155" font-weight="normal" text-anchor="start" >SINTRAN terminal out</text>
+<rect x="1204" y="204" width="58" height="21" rx="10" fill="#0f766e" stroke="#0f766e" stroke-width="1.6" />
+<text x="1233.0" y="219" font-size="11.5" fill="#ffffff" font-weight="bold" text-anchor="middle" >libhdlc</text>
+<rect x="1268" y="204" width="58" height="21" rx="10" fill="#1d4ed8" stroke="#1d4ed8" stroke-width="1.6" />
+<text x="1297.0" y="219" font-size="11.5" fill="#ffffff" font-weight="bold" text-anchor="middle" >libxmsg</text>
+<text x="1204" y="246" font-size="11.5" fill="#64748b" font-weight="normal" text-anchor="start" >repo libxmsg/examples</text>
+<line x1="750" y1="282" x2="750" y2="318" stroke="#64748b" stroke-width="2.4"  marker-end="url(#a)"/>
+<text x="764" y="305" font-size="12" fill="#64748b" font-weight="normal" text-anchor="start" >your program calls the library; the library calls back</text>
+<rect x="40" y="324" width="1420" height="640" rx="18" fill="#eef2f7" stroke="#94a3b8" stroke-width="1.6" stroke-dasharray="8 5"/>
+<text x="62" y="354" font-size="13" fill="#475569" font-weight="bold" text-anchor="start" >REPOSITORY libxmsg (all code under src/)  -  portable C11, no threads, no sockets in the core</text>
+<rect x="62" y="372" width="900" height="150" rx="12" fill="#f5f3ff" stroke="#7c3aed" stroke-width="1.6" />
+<text x="82" y="400" font-size="18" fill="#7c3aed" font-weight="bold" text-anchor="start" >libcosmos - files on a SINTRAN machine</text>
+<text x="942" y="400" font-size="12" fill="#64748b" font-weight="normal" text-anchor="end" >src/libcosmos   3,437 lines   cosmos::cosmos (off by default)</text>
+<rect x="82" y="416" width="185" height="54" rx="8" fill="#ffffff" stroke="#c4b5fd" stroke-width="1.6" />
+<text x="174" y="438" font-size="13" fill="#0f172a" font-weight="bold" text-anchor="middle" >File client</text>
+<text x="174" y="457" font-size="11.5" fill="#334155" font-weight="normal" text-anchor="middle" >read, write, list</text>
+<rect x="279" y="416" width="185" height="54" rx="8" fill="#ffffff" stroke="#c4b5fd" stroke-width="1.6" />
+<text x="371" y="438" font-size="13" fill="#0f172a" font-weight="bold" text-anchor="middle" >QFORM</text>
+<text x="371" y="457" font-size="11.5" fill="#334155" font-weight="normal" text-anchor="middle" >value encoding</text>
+<rect x="476" y="416" width="185" height="54" rx="8" fill="#ffffff" stroke="#c4b5fd" stroke-width="1.6" />
+<text x="568" y="438" font-size="13" fill="#0f172a" font-weight="bold" text-anchor="middle" >SINTRAN password</text>
+<text x="568" y="457" font-size="11.5" fill="#334155" font-weight="normal" text-anchor="middle" >scrambling</text>
+<rect x="673" y="416" width="250" height="54" rx="8" fill="#fff7ed" stroke="#ea580c" stroke-width="1.6" stroke-dasharray="6 4"/>
+<text x="798" y="438" font-size="13" fill="#9a3412" font-weight="bold" text-anchor="middle" >File server</text>
+<text x="798" y="457" font-size="11.5" fill="#9a3412" font-weight="bold" text-anchor="middle" >NOT WRITTEN</text>
+<text x="82" y="500" font-size="12.5" fill="#334155" font-weight="normal" text-anchor="start" >Client checked live on D100.  Open defects: C1 (open-for-read byte), C2 (counter past 127), C3 (failed write leaves file open).</text>
+<rect x="62" y="556" width="900" height="250" rx="12" fill="#eff6ff" stroke="#1d4ed8" stroke-width="1.6" />
+<text x="82" y="584" font-size="18" fill="#1d4ed8" font-weight="bold" text-anchor="start" >libxmsg - XMSG messaging and terminal sessions</text>
+<text x="942" y="584" font-size="12" fill="#64748b" font-weight="normal" text-anchor="end" >src/libxmsg   18,205 lines   xmsg::xmsg</text>
+<rect x="82" y="600" width="205" height="56" rx="8" fill="#ffffff" stroke="#bfdbfe" stroke-width="1.6" />
+<text x="184" y="623" font-size="13" fill="#0f172a" font-weight="bold" text-anchor="middle" >TAD terminal</text>
+<text x="184" y="643" font-size="11.5" fill="#334155" font-weight="normal" text-anchor="middle" >asker and responder</text>
+<rect x="299" y="600" width="205" height="56" rx="8" fill="#ffffff" stroke="#bfdbfe" stroke-width="1.6" />
+<text x="401" y="623" font-size="13" fill="#0f172a" font-weight="bold" text-anchor="middle" >Console + login</text>
+<text x="401" y="643" font-size="11.5" fill="#334155" font-weight="normal" text-anchor="middle" >users, commands</text>
+<rect x="516" y="600" width="205" height="56" rx="8" fill="#ffffff" stroke="#bfdbfe" stroke-width="1.6" />
+<text x="618" y="623" font-size="13" fill="#0f172a" font-weight="bold" text-anchor="middle" >XROUT</text>
+<text x="618" y="643" font-size="11.5" fill="#334155" font-weight="normal" text-anchor="middle" >names and routes</text>
+<rect x="733" y="600" width="205" height="56" rx="8" fill="#ffffff" stroke="#bfdbfe" stroke-width="1.6" />
+<text x="835" y="623" font-size="13" fill="#0f172a" font-weight="bold" text-anchor="middle" >term</text>
+<text x="835" y="643" font-size="11.5" fill="#334155" font-weight="normal" text-anchor="middle" >telnet, line editing</text>
+<rect x="82" y="666" width="205" height="56" rx="8" fill="#ffffff" stroke="#bfdbfe" stroke-width="1.6" />
+<text x="184" y="689" font-size="13" fill="#0f172a" font-weight="bold" text-anchor="middle" >Node</text>
+<text x="184" y="709" font-size="11.5" fill="#334155" font-weight="normal" text-anchor="middle" >sessions, ACKs, counters</text>
+<rect x="299" y="666" width="205" height="56" rx="8" fill="#ffffff" stroke="#bfdbfe" stroke-width="1.6" />
+<text x="401" y="689" font-size="13" fill="#0f172a" font-weight="bold" text-anchor="middle" >Datagrams</text>
+<text x="401" y="709" font-size="11.5" fill="#334155" font-weight="normal" text-anchor="middle" >SINTRAN header, fragments</text>
+<rect x="516" y="666" width="205" height="56" rx="8" fill="#ffffff" stroke="#bfdbfe" stroke-width="1.6" />
+<text x="618" y="689" font-size="13" fill="#0f172a" font-weight="bold" text-anchor="middle" >LAPB</text>
+<text x="618" y="709" font-size="11.5" fill="#334155" font-weight="normal" text-anchor="middle" >the link, ND dialect</text>
+<rect x="733" y="666" width="205" height="56" rx="8" fill="#ffffff" stroke="#bfdbfe" stroke-width="1.6" />
+<text x="835" y="689" font-size="13" fill="#0f172a" font-weight="bold" text-anchor="middle" >log</text>
+<text x="835" y="709" font-size="11.5" fill="#334155" font-weight="normal" text-anchor="middle" >one diagnostics channel</text>
+<text x="82" y="754" font-size="12.5" fill="#334155" font-weight="normal" text-anchor="start" >Link, login, LIST-FILES and logout run against live SINTRAN III K (README).</text>
+<text x="82" y="774" font-size="12.5" fill="#334155" font-weight="normal" text-anchor="start" >Terminal frames byte-identical to a capture between two real machines.</text>
+<text x="82" y="794" font-size="12.5" fill="#334155" font-weight="normal" text-anchor="start" >Open defect: B1 (some terminal input "break" modes are missing).</text>
+<rect x="62" y="840" width="900" height="108" rx="12" fill="#f0fdfa" stroke="#0f766e" stroke-width="1.6" />
+<text x="82" y="868" font-size="18" fill="#0f766e" font-weight="bold" text-anchor="start" >libhdlc - frames on a line</text>
+<text x="942" y="868" font-size="12" fill="#64748b" font-weight="normal" text-anchor="end" >src/libhdlc   4,729 lines   hdlc::hdlc (usable alone)</text>
+<text x="82" y="894" font-size="12.5" fill="#334155" font-weight="normal" text-anchor="start" >Byte framing (RFC 1662) - bit framing and CRC - control frames to a PC - two ring buffers - ESP32-S2 line send and receive</text>
+<text x="82" y="918" font-size="12.5" fill="#334155" font-weight="normal" text-anchor="start" >Open defect: L-PICO (one of the two ring buffers has no lock on the Pico; the Pico uses the other).</text>
+<line x1="512" y1="524" x2="512" y2="552" stroke="#64748b" stroke-width="2.4"  marker-end="url(#a)"/>
+<text x="526" y="544" font-size="12" fill="#64748b" font-weight="normal" text-anchor="start" >sends messages through</text>
+<line x1="512" y1="808" x2="512" y2="836" stroke="#64748b" stroke-width="2.4"  marker-end="url(#a)"/>
+<text x="526" y="827" font-size="12" fill="#64748b" font-weight="normal" text-anchor="start" >frames bytes with</text>
+<rect x="1000" y="556" width="438" height="250" rx="12" fill="#fffbeb" stroke="#b45309" stroke-width="1.6" />
+<text x="1020" y="584" font-size="18" fill="#b45309" font-weight="bold" text-anchor="start" >libxmsg_tcp - optional</text>
+<text x="1020" y="610" font-size="12" fill="#64748b" font-weight="normal" text-anchor="start" >src/libxmsg_tcp   471 lines   xmsg::tcp</text>
+<text x="1020" y="640" font-size="13" fill="#334155" font-weight="normal" text-anchor="start" >The same byte stream over TCP,</text>
+<text x="1020" y="660" font-size="13" fill="#334155" font-weight="normal" text-anchor="start" >listen or connect, one peer.</text>
+<text x="1020" y="680" font-size="13" fill="#334155" font-weight="normal" text-anchor="start" >PC only: compiles to nothing on boards.</text>
+<text x="1020" y="720" font-size="13" fill="#334155" font-weight="normal" text-anchor="start" >New (7 December). Tested between two</text>
+<text x="1020" y="740" font-size="13" fill="#334155" font-weight="normal" text-anchor="start" >library nodes on Linux and Windows.</text>
+<text x="1020" y="760" font-size="13" fill="#334155" font-weight="normal" text-anchor="start" >Not yet tried against nd100x.</text>
+<text x="1020" y="780" font-size="13" fill="#334155" font-weight="normal" text-anchor="start" >No program is known to use it yet.</text>
+<line x1="998" y1="680" x2="966" y2="680" stroke="#64748b" stroke-width="2.4"  marker-end="url(#a)"/>
+<rect x="1000" y="372" width="438" height="150" rx="12" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.6" />
+<text x="1020" y="400" font-size="18" fill="#0f172a" font-weight="bold" text-anchor="start" >Health today</text>
+<text x="1020" y="426" font-size="13" fill="#334155" font-weight="normal" text-anchor="start" >29 tests pass (Windows PC); 3 more need a</text>
+<text x="1020" y="446" font-size="13" fill="#334155" font-weight="normal" text-anchor="start" >running nd100x machine and were skipped.</text>
+<text x="1020" y="466" font-size="13" fill="#334155" font-weight="normal" text-anchor="start" >GitHub builds green: Linux, Windows, macOS.</text>
+<text x="1020" y="486" font-size="13" fill="#334155" font-weight="normal" text-anchor="start" >Not built yet: file server, FTP core,</text>
+<text x="1020" y="506" font-size="13" fill="#334155" font-weight="normal" text-anchor="start" >ESP32 and Pico examples.</text>
+<rect x="1000" y="840" width="438" height="108" rx="12" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.6" />
+<text x="1020" y="868" font-size="15" fill="#0f172a" font-weight="bold" text-anchor="start" >What your program supplies</text>
+<text x="1020" y="892" font-size="13" fill="#334155" font-weight="normal" text-anchor="start" >moving bytes or frames, the time,</text>
+<text x="1020" y="912" font-size="13" fill="#334155" font-weight="normal" text-anchor="start" >saving a message counter, logging;</text>
+<text x="1020" y="932" font-size="13" fill="#334155" font-weight="normal" text-anchor="start" >for file copy: where file data goes.</text>
+<line x1="750" y1="968" x2="750" y2="1006" stroke="#64748b" stroke-width="2.4"  marker-end="url(#a)"/>
+<text x="764" y="992" font-size="12" fill="#64748b" font-weight="normal" text-anchor="start" >bytes or whole frames</text>
+<text x="40" y="1000" font-size="13" fill="#64748b" font-weight="bold" text-anchor="start" >THE WIRE</text>
+<rect x="40" y="1012" width="456" height="84" rx="12" fill="#ffffff" stroke="#94a3b8" stroke-width="1.6" />
+<text x="268" y="1038" font-size="15" fill="#0f172a" font-weight="bold" text-anchor="middle" >Synchronous HDLC line</text>
+<text x="268" y="1060" font-size="12.5" fill="#334155" font-weight="normal" text-anchor="middle" >ESP32-S2 (libhdlc) or Pico (RC422Dev)</text>
+<text x="268" y="1079" font-size="12.5" fill="#334155" font-weight="normal" text-anchor="middle" >through RS-422 line chips</text>
+<rect x="522" y="1012" width="456" height="84" rx="12" fill="#ffffff" stroke="#94a3b8" stroke-width="1.6" />
+<text x="750" y="1038" font-size="15" fill="#0f172a" font-weight="bold" text-anchor="middle" >USB to a PC</text>
+<text x="750" y="1060" font-size="12.5" fill="#334155" font-weight="normal" text-anchor="middle" >byte framing plus control frames</text>
+<text x="750" y="1079" font-size="12.5" fill="#334155" font-weight="normal" text-anchor="middle" >(HDLCGW and RC422Dev)</text>
+<rect x="1004" y="1012" width="456" height="84" rx="12" fill="#ffffff" stroke="#94a3b8" stroke-width="1.6" />
+<text x="1232" y="1038" font-size="15" fill="#0f172a" font-weight="bold" text-anchor="middle" >TCP</text>
+<text x="1232" y="1060" font-size="12.5" fill="#334155" font-weight="normal" text-anchor="middle" >to nd100x --hdlc, or between</text>
+<text x="1232" y="1079" font-size="12.5" fill="#334155" font-weight="normal" text-anchor="middle" >WiFi gateway and PC</text>
+<line x1="750" y1="1098" x2="750" y2="1128" stroke="#64748b" stroke-width="2.4"  marker-end="url(#a)"/>
+<rect x="472" y="1132" width="556" height="44" rx="12" fill="#0f172a" stroke="#0f172a" stroke-width="1.6" />
+<text x="750" y="1160" font-size="16" fill="#ffffff" font-weight="bold" text-anchor="middle" >SINTRAN III: a real ND-100, or an emulator</text>
+</svg>
