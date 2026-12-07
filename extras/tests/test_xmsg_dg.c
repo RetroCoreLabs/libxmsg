@@ -152,10 +152,54 @@ static void portword_generator_matches_the_reference(void)
     }
 }
 
+/* The six data frames SINTRAN III VSX/500 L (system 100) sent to system 901 on 2026-12-06, from
+ * the SINTRAN header on (nd-lang docs/measurements/xmsg-remote-hdlc-2026-12-06.md section 3). */
+static void check_measured_frame(uint8_t ff, uint8_t role, uint16_t dst_port, uint16_t flags1,
+                                 const void *body, size_t body_len, const char *head_hex)
+{
+    uint8_t want[64];
+    uint8_t out[64];
+    int head = test_hex_to_bytes(head_hex, want, sizeof want);
+    CHECK_EQ(head, XMSG_DG_HDR_SIZE);
+    memcpy(want + XMSG_DG_HDR_SIZE, body, body_len);
+    XmsgSubhdr sub = {ff, role, 901, dst_port, 100, 0x03F1, (uint16_t)body_len};
+    size_t n = xmsg_dg_write_data(out, sizeof out, SINTRAN_SUBTYPE_DATA, 901, 100, flags1,
+                                  (uint16_t)body_len, &sub, body, body_len);
+    CHECK_EQ(n, XMSG_DG_HDR_SIZE + body_len);
+    CHECK(memcmp(out, want, XMSG_DG_HDR_SIZE + body_len) == 0);
+}
+
+static void measured_send_options_build_byte_for_byte(void)
+{
+    static const uint8_t letter[20] = {0x01, 0x41, 0x00, 0x0E, 0xFF, 0x05, '*', 'P', 'R', 'B',
+                                       'Q',  0x00, 0xFE, 0x04, 'D',  '9',  '0', '1', 'H', 'I'};
+    check_measured_frame(XMSG_FF_CONTROL_BARE, XMSG_ROLE_SEND, 0x00DD, 0, "SND000", 6,
+                         "21 13 00 0E 03 85 00 64 00 00 00 06 DA EF "
+                         "21 00 82 00 03 85 00 DD 00 64 03 F1 00 06");
+    check_measured_frame(XMSG_FF_CONTROL_BARE, XMSG_ROLE_SEND_SECURE, 0x00DD, 1, "SND010", 6,
+                         "21 13 00 0E 03 85 00 64 00 01 00 06 DA EE "
+                         "21 00 82 84 03 85 00 DD 00 64 03 F1 00 06");
+    check_measured_frame(XMSG_FF_CONTROL_BARE, XMSG_ROLE_SEND_HIGH_PRI, 0x00DD, 2, "SND200", 6,
+                         "21 13 00 0E 03 85 00 64 00 02 00 06 DA ED "
+                         "21 00 82 10 03 85 00 DD 00 64 03 F1 00 06");
+    check_measured_frame(XMSG_FF_CONTROL_BARE, XMSG_ROLE_SEND_SECURE_HIGH_PRI, 0x00DD, 3, "SND210",
+                         6,
+                         "21 13 00 0E 03 85 00 64 00 03 00 06 DA EC "
+                         "21 00 82 94 03 85 00 DD 00 64 03 F1 00 06");
+    check_measured_frame(XMSG_FF_CONTROL_BARE, XMSG_ROLE_SEND_SECURE, 0x0123, 4, "CLOSED", 6,
+                         "21 13 00 0E 03 85 00 64 00 04 00 06 DA EB "
+                         "21 00 82 84 03 85 01 23 00 64 03 F1 00 06");
+    check_measured_frame(XMSG_FF_SETUP, XMSG_ROLE_FORWARDED_LETTER, 0x0000, 5, letter,
+                         sizeof letter,
+                         "21 13 00 0E 03 85 00 64 00 05 00 14 DA DC "
+                         "21 00 86 E4 03 85 00 00 00 64 03 F1 00 14");
+}
+
 int main(void)
 {
     printf("[xmsg_dg]\n");
     captured_accept_parses();
+    measured_send_options_build_byte_for_byte();
     ack_for_the_accept();
     data_frame_round_trips();
     continuation_has_no_subheader();

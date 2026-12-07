@@ -13,7 +13,14 @@
  *   17  role / send-option byte (the ROLE byte on the wire)
  *   18  destination system   20  destination port word
  *   22  source system        24  source port word
- *   26  XMCSM: on most data frames the body length; on a letter the class word (0x0400)
+ *   26  XMCSM: on most data frames the body length. Letters have been seen both ways, with the
+ *       same flag and role bytes 86 E4 and a 20-byte body:
+ *         - the TAD connect letter captured from D100 to D102 carries 0x0400
+ *           (extras/tests/vectors/tad_connect_d100_d102.h, Flags1 00F8);
+ *         - an XSLET letter forwarded by XROUT, SINTRAN III VSX/500 L on nd100x, 2026-12-06,
+ *           carries 0x0014, its body length (nd-lang repository,
+ *           docs/measurements/xmsg-remote-hdlc-2026-12-06.md section 3).
+ *       What decides which of the two is sent is not known.
  *
  * The body starts at offset 28. A port word is `(index << 7) | 7-bit random`; a peer's port word
  * is learned from its frames, never computed.
@@ -41,6 +48,16 @@ extern "C"
 #define XMSG_FF_CONTROL_BARE 0x82u /**< ESCA, DCON, the 0xFD notify */
 #define XMSG_FF_DATA_A       0x96u /**< terminal data, one of two observed forms */
 #define XMSG_FF_DATA_B       0x92u /**< terminal data, the other form */
+
+/* Role bytes by the way the sender called XMSG, measured 2026-12-06 (the nd-lang document above,
+ * section 3). The first four went out with frame flags 0x82 and XMCSM = body length; the
+ * forwarded letter with 0x86. These are whole values as seen, not bits to combine: what the other
+ * send options give is not measured. */
+#define XMSG_ROLE_SEND                 0x00u /**< XFSND, no option */
+#define XMSG_ROLE_SEND_SECURE          0x84u /**< XFSND + XFSEC */
+#define XMSG_ROLE_SEND_HIGH_PRI        0x10u /**< XFSND + XFHIP */
+#define XMSG_ROLE_SEND_SECURE_HIGH_PRI 0x94u /**< XFSND + XFSEC + XFHIP */
+#define XMSG_ROLE_FORWARDED_LETTER     0xE4u /**< an XSLET letter forwarded by XROUT */
 
 /** The sub-header fields. */
 typedef struct XmsgSubhdr
