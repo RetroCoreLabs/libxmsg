@@ -8,6 +8,7 @@ What it writes (OUT is wiped first; it is build output, never committed):
   OUT/docs/index.md             the README
   OUT/docs/extras/...           the hand-written guides and BUGS.md, at their own paths, so the
                                 relative links between them keep working
+  OUT/docs/<folder>/README.md   every folder's README, at its own path
   OUT/docs/api/index.md         the API index: every header, every call
   OUT/docs/api/<path>.md        one page per public header, from its comments
   OUT/docs/assets/              the icon and the site's CSS
@@ -35,6 +36,7 @@ LIBRARIES = [
     ('src/libxmsg', 'libxmsg'),
     ('src/libcosmos', 'libcosmos'),
     ('src/libhdlc', 'libhdlc'),
+    ('src/libxmsg_tcp', 'libxmsg_tcp'),
 ]
 
 
@@ -425,7 +427,9 @@ def main():
     # Hand-written pages, at their own paths.
     shutil.copyfile(os.path.join(ROOT, 'README.md'), os.path.join(docs, 'index.md'))
     guides = [p for p in tracked('extras/*.md') if not p.startswith('extras/tests/')]
-    for p in guides:
+    # Every folder's README (not the root one, which is index.md, and not .github's).
+    folder_readmes = [p for p in tracked('*/README.md') if not p.startswith('.github/')]
+    for p in sorted(set(guides) | set(folder_readmes)):
         dest = os.path.join(docs, p)
         os.makedirs(os.path.dirname(dest), exist_ok=True)
         shutil.copyfile(os.path.join(ROOT, p), dest)
@@ -510,11 +514,22 @@ def main():
          'nav:',
          '  - Home: index.md',
          '  - API index: api/index.md']
-    guide_pages = [p for p in guides if p.startswith('extras/docs/')]
+    guide_pages = [p for p in guides
+                   if p.startswith('extras/docs/') and not p.endswith('/README.md')
+                   or p == 'extras/docs/libhdlc/README.md']
     if guide_pages:
         y.append('  - Guides:')
         for p in guide_pages:
             y.append('      - %s' % p)
+    # The folder pages, grouped by the top folder; the title is the folder's path.
+    y.append('  - Folders:')
+    for top in ('src', 'examples', 'extras'):
+        mine = [p for p in folder_readmes if p.startswith(top + '/')]
+        if not mine:
+            continue
+        y.append('      - %s:' % top)
+        for p in sorted(mine, key=lambda q: q[:-len('/README.md')]):
+            y.append('          - "%s": %s' % (p[:-len('/README.md')], p))
     y.append('  - API:')
     for label, group in nav_api:
         y.append('      - %s:' % label)
@@ -524,8 +539,8 @@ def main():
         y.append('  - Known defects: extras/BUGS.md')
     with open(os.path.join(out, 'mkdocs.yml'), 'w', encoding='utf-8', newline='\n') as f:
         f.write('\n'.join(y) + '\n')
-    print('%d header pages, %d calls, %d guide pages -> %s' %
-          (len(headers), len(all_calls), len(guides), out))
+    print('%d header pages, %d calls, %d guide and folder pages -> %s' %
+          (len(headers), len(all_calls), len(set(guides) | set(folder_readmes)), out))
 
 
 if __name__ == '__main__':

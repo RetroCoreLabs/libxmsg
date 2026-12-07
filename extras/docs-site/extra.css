@@ -44,3 +44,12 @@
   text-align: center;
   overflow-x: auto;
 }
+
+/* The hint under the search box is below 4.5:1 in Material's own colours (4.4 light, 4.1 dark,
+ * measured with check-contrast.js on 2026-12-07). */
+[data-md-color-scheme="default"] .md-search-result__meta {
+  color: rgba(0, 0, 0, 0.7);
+}
+[data-md-color-scheme="slate"] .md-search-result__meta {
+  color: rgba(226, 228, 233, 0.75);
+}
