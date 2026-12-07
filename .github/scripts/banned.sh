@@ -33,6 +33,12 @@ for f in $files; do
     if [ "$f" = "src/libhdlc/ring_buffer.c" ]; then
         pat=$(printf '%s' "$pattern" | sed -e 's/|malloc|/|/' -e 's/|free|/|/')
     fi
+    # The optional TCP transport (xmsg::tcp, a library of its own that the core never depends
+    # on) is the one place that talks to the network (decided by Ronny, 2026-12-07). Only socket,
+    # recv and send are let through, and only in this one file.
+    if [ "$f" = "src/libxmsg_tcp/xmsg_tcp.c" ]; then
+        pat=$(printf '%s' "$pattern" | sed -e 's/|socket|recv|send)/)/')
+    fi
     # Strip into a file first and stop on failure: in a pipe the helper's exit status is lost,
     # and a helper that prints nothing would let every file pass.
     if ! python3 .github/scripts/strip_c.py "$f" >/tmp/banned-src.$$; then

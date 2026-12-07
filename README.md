@@ -281,6 +281,7 @@ The CMake entry point is `src/CMakeLists.txt`; the file at the repository root o
 |---|---|---|
 | `XMSG_WITH_COSMOS` | OFF | Also build `libcosmos`, the COSMOS file-access client and server |
 | `XMSG_WITH_FTP` | OFF | Also build the FTP command core (needs `XMSG_WITH_COSMOS`) |
+| `XMSG_WITH_TCP` | ON when top level | Also build `xmsg::tcp`, HDLC over TCP (listen or connect) for PC programs, `src/libxmsg_tcp/xmsg_tcp.h`; the core library has no sockets |
 | `LIBXMSG_WITH_XMSG` | `ON` | `OFF` builds only libhdlc (`hdlc::hdlc`), for a project that needs the HDLC code alone |
 | `XMSG_BUILD_TESTS` | ON when top level | The CTest unit tests |
 | `XMSG_WERROR` | OFF | Every warning is an error (CI turns this on) |
