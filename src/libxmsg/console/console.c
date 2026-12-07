@@ -19,9 +19,10 @@
 #include "libxmsg/xmsg_errors.h"
 #include "libxmsg/xmsg_time.h"
 
-#define BS  0x08u
-#define DEL 0x7Fu
-#define CR  0x0Du
+#define BS     0x08u
+#define DEL    0x7Fu
+#define CTRL_A 0x01u
+#define CR     0x0Du
 
 /* ------------------------------------------------------------------------------------------ */
 /* Output                                                                                     */
@@ -1657,24 +1658,21 @@ static void line_byte(ConsoleSession *s, uint8_t k, uint32_t now_ms)
 
 /* Local echo of a byte typed in a session, on a line where we echo. Not for the Enter key: the
  * host sends its own CR LF for it (XMSGGW, Ronny's log 2026-11-09 23:37:39: echoing CR gave two
- * new lines per Enter); not for ESC (a function key's start); not for DEL: SINTRAN echoes DEL
- * itself, as one "^" (5Eh) with the deleted character left on the screen, and BEL on an empty
- * line (measured 2026-12-07, lane 2: its console at @, and the same "^" sent back in a TAD
- * session; repository new-planc, docs/measurements/terminal-settings-program-end-2026-12-07.md
- * and tad-del-keys-2026-12-07.md; BUGS B3). BS takes the character back on the screen: what
- * SINTRAN does for BS is not measured (B3). host_tad_telnet echoed every byte; this is the rule
- * measured live since. */
+ * new lines per Enter); not for ESC (a function key's start). Not for SINTRAN's three editing
+ * keys either, which SINTRAN echoes itself (measured 2026-12-07 on lane 2, its console at @;
+ * repository new-planc, docs/measurements/terminal-settings-program-end-2026-12-07.md; BUGS B3):
+ *  - DEL (7Fh) and CTRL-A (01h) delete: SINTRAN echoes one "^" and leaves the deleted character
+ *    on the screen, BEL on an empty line. In a TAD session the "^" for DEL came back from the host
+ *    as a data message (tad-del-keys-2026-12-07.md).
+ *  - BS (08h) is NOT an erase: it copies the rest of the previous line, from the current column,
+ *    into the line and echoes the copied text; BEL when nothing is left to copy.
+ * An erase (BS, space, BS) of our own would be wrong for all three. host_tad_telnet echoed every
+ * byte; this is the rule measured live since. */
 static void session_echo(ConsoleSession *s, uint8_t b)
 {
-    static const uint8_t back[] = {BS, ' ', BS};
     if (line_is(s, CONSOLE_LINE_OWN_ECHO) || !s->onward_echo || b == TERM_ESC || b == CR ||
-        b == DEL)
+        b == DEL || b == BS || b == CTRL_A)
     {
-        return;
-    }
-    if (b == BS)
-    {
-        out_raw(s, back, sizeof back);
         return;
     }
     out_raw(s, &b, 1);

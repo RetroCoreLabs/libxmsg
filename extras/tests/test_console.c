@@ -605,10 +605,15 @@ static void onward_session(void)
     console_input(s, &del, 1, 12);
     /* No echo of CR, and none of DEL: SINTRAN sends its own "^" for DEL (measured, BUGS B3). */
     CHECK_EQ(f.len, 0);
-    static const uint8_t bs = 0x08;
-    console_input(s, &bs, 1, 12);
-    /* BS takes the character back (what SINTRAN does for BS: not measured, BUGS B3). */
-    CHECK(strcmp(f.out, "\b \b") == 0);
+    /* Nor of BS (SINTRAN copies the rest of the previous line) or CTRL-A (a delete, "^"): both
+     * echoed by SINTRAN itself (measured, BUGS B3). They still go to the host, untouched. */
+    static const uint8_t keys[] = {0x08, 0x01};
+    size_t before = s_node.typed_len;
+    console_input(s, keys, sizeof keys, 12);
+    CHECK_EQ(f.len, 0);
+    CHECK_EQ(s_node.typed_len, before + 2u);
+    CHECK(s_node.typed_len >= 2u && s_node.typed[s_node.typed_len - 2u] == 0x08 &&
+          s_node.typed[s_node.typed_len - 1u] == 0x01);
 
     console_onward_text(s, (const uint8_t *)"[HOST]\r\n", 8);
     CHECK(has(&f, "[HOST]")); /* the host's bytes untouched */

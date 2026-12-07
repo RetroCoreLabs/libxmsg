@@ -25,31 +25,6 @@ capture a host program that sets a mixed table.
 uses 1; S3-CONFIG's screen sets 7 with BRKMAX 1 and a table of all ones, and after the first
 typed byte D100 sets 0.
 
-## B3 - the local echo for BS is not checked against SINTRAN (DEL was wrong, now fixed)
-
-**Where:** `src/libxmsg/console/console.c`, `session_echo()`.
-
-**What:** in a TAD session with local echo on, the console echoes BS and DEL as BS, space, BS
-(the character is taken back on the screen). Measured 2026-12-07 on lane 2 (repository new-planc,
-`docs/measurements/tad-del-keys-2026-12-07.md`): for the keys `a b DEL c CR` the telnet client got
-`ab`, BS space BS, `c` from us, and then SINTRAN's own answer to the DEL, a data message `5E`
-(`^`), with SINTRAN reading the line as `AC`. So the screen shows our erase and SINTRAN's `^` for
-one key.
-
-**Measured since (2026-12-07, lane 2 console at `@`, repository new-planc,
-`docs/measurements/terminal-settings-program-end-2026-12-07.md`):** SINTRAN's own terminal echoes
-DEL as one `^` (5Eh), NOT backspace-space-backspace; the deleted character stays on the screen, and
-the line is still read without it (`AC`). DEL on an empty line echoes BEL (07h). So for DEL our
-local erase is wrong: the host already sends its own `^` in the session.
-
-**Still not known:** DEL inside a program's read, other echo strategies, other terminals than the
-console, and what SINTRAN does for BS (our echo erases for BS too). Fix to make: no local echo for
-DEL in a session (the host's `^` is the echo); BS only after it is measured.
-
-**DEL is fixed:** `session_echo()` no longer echoes DEL; the test `onward_session` in
-`extras/tests/test_console.c` checks it. **Open:** BS, still erased locally, until SINTRAN's echo
-for BS is measured.
-
 # libcosmos
 
 ## C1 - the character after the apostrophe in a read open is not understood
