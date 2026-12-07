@@ -25,7 +25,7 @@ capture a host program that sets a mixed table.
 uses 1; S3-CONFIG's screen sets 7 with BRKMAX 1 and a table of all ones, and after the first
 typed byte D100 sets 0.
 
-## B3 - for DEL the local echo erases a character; SINTRAN echoes "^" and erases nothing
+## B3 - the local echo for BS is not checked against SINTRAN (DEL was wrong, now fixed)
 
 **Where:** `src/libxmsg/console/console.c`, `session_echo()`.
 
@@ -45,6 +45,10 @@ local erase is wrong: the host already sends its own `^` in the session.
 **Still not known:** DEL inside a program's read, other echo strategies, other terminals than the
 console, and what SINTRAN does for BS (our echo erases for BS too). Fix to make: no local echo for
 DEL in a session (the host's `^` is the echo); BS only after it is measured.
+
+**DEL is fixed:** `session_echo()` no longer echoes DEL; the test `onward_session` in
+`extras/tests/test_console.c` checks it. **Open:** BS, still erased locally, until SINTRAN's echo
+for BS is measured.
 
 # libcosmos
 

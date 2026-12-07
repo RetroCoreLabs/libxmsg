@@ -1657,16 +1657,22 @@ static void line_byte(ConsoleSession *s, uint8_t k, uint32_t now_ms)
 
 /* Local echo of a byte typed in a session, on a line where we echo. Not for the Enter key: the
  * host sends its own CR LF for it (XMSGGW, Ronny's log 2026-11-09 23:37:39: echoing CR gave two
- * new lines per Enter); not for ESC (a function key's start); BS and DEL take the character
- * back on the screen. host_tad_telnet echoed every byte; this is the rule measured live since. */
+ * new lines per Enter); not for ESC (a function key's start); not for DEL: SINTRAN echoes DEL
+ * itself, as one "^" (5Eh) with the deleted character left on the screen, and BEL on an empty
+ * line (measured 2026-12-07, lane 2: its console at @, and the same "^" sent back in a TAD
+ * session; repository new-planc, docs/measurements/terminal-settings-program-end-2026-12-07.md
+ * and tad-del-keys-2026-12-07.md; BUGS B3). BS takes the character back on the screen: what
+ * SINTRAN does for BS is not measured (B3). host_tad_telnet echoed every byte; this is the rule
+ * measured live since. */
 static void session_echo(ConsoleSession *s, uint8_t b)
 {
     static const uint8_t back[] = {BS, ' ', BS};
-    if (line_is(s, CONSOLE_LINE_OWN_ECHO) || !s->onward_echo || b == TERM_ESC || b == CR)
+    if (line_is(s, CONSOLE_LINE_OWN_ECHO) || !s->onward_echo || b == TERM_ESC || b == CR ||
+        b == DEL)
     {
         return;
     }
-    if (b == BS || b == DEL)
+    if (b == BS)
     {
         out_raw(s, back, sizeof back);
         return;

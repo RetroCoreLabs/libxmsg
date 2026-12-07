@@ -603,7 +603,12 @@ static void onward_session(void)
     clear(&f);
     type(s, "\r", 12);
     console_input(s, &del, 1, 12);
-    CHECK(strcmp(f.out, "\b \b") == 0); /* no echo of CR; DEL takes the character back */
+    /* No echo of CR, and none of DEL: SINTRAN sends its own "^" for DEL (measured, BUGS B3). */
+    CHECK_EQ(f.len, 0);
+    static const uint8_t bs = 0x08;
+    console_input(s, &bs, 1, 12);
+    /* BS takes the character back (what SINTRAN does for BS: not measured, BUGS B3). */
+    CHECK(strcmp(f.out, "\b \b") == 0);
 
     console_onward_text(s, (const uint8_t *)"[HOST]\r\n", 8);
     CHECK(has(&f, "[HOST]")); /* the host's bytes untouched */
