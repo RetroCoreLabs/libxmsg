@@ -25,32 +25,26 @@ capture a host program that sets a mixed table.
 uses 1; S3-CONFIG's screen sets 7 with BRKMAX 1 and a table of all ones, and after the first
 typed byte D100 sets 0.
 
-## B2 - a TAD session failed "not acknowledged in 10000 ms" 11 ms after a frame left (fixed, awaiting a live re-run)
+## B3 - for DEL the local echo erases a character; SINTRAN echoes "^" and erases nothing
 
-**Where:** every library timer that subtracted times as unsigned numbers: `tad_asker.c`,
-`tad_responder.c`, `term_escape.c`, `term_keyseq.c`, `xrout_walk.c`, `xrout_names_walk.c`,
-`console.c` (a display only) and libcosmos `fa_client.c`.
+**Where:** `src/libxmsg/console/console.c`, `session_echo()`.
 
-**What was reported (2026-12-07):** after the keys `a b DEL c CR` the rest of the input seemed never
-to be sent. The full measurement (repository new-planc,
-`docs/measurements/tad-del-keys-2026-12-07.md`) showed SINTRAN is not at fault: in 9 tries at four
-prompts it answered the three bytes `E1 E2 FF` within 0.1 s with `^` and a request for input, and
-read the line as `AC`. The one real failure was ours (case F, typing ahead, 1 of 3): the asker
-logged `frame 0x00A9 not acknowledged in 10000 ms` 11 ms after sending it.
+**What:** in a TAD session with local echo on, the console echoes BS and DEL as BS, space, BS
+(the character is taken back on the screen). Measured 2026-12-07 on lane 2 (repository new-planc,
+`docs/measurements/tad-del-keys-2026-12-07.md`): for the keys `a b DEL c CR` the telnet client got
+`ab`, BS space BS, `c` from us, and then SINTRAN's own answer to the DEL, a data message `5E`
+(`^`), with SINTRAN reading the line as `AC`. So the screen shows our erase and SINTRAN's `^` for
+one key.
 
-**Cause (read in the code):** `host_tad_telnet` reads its clock once at the top of each pass, but
-passes a fresh reading to `tad_asker_write`. The frame was stamped with the fresh time, then the same
-pass ticked the node with the earlier one. `(uint32_t)(now - since)` turned "1 ms earlier" into
-about 49 days, so the 10-second limit tripped at once. The node's own timers already used a signed
-difference and were not affected.
+**Measured since (2026-12-07, lane 2 console at `@`, repository new-planc,
+`docs/measurements/terminal-settings-program-end-2026-12-07.md`):** SINTRAN's own terminal echoes
+DEL as one `^` (5Eh), NOT backspace-space-backspace; the deleted character stays on the screen, and
+the line is still read without it (`AC`). DEL on an empty line echoes BEL (07h). So for DEL our
+local erase is wrong: the host already sends its own `^` in the session.
 
-**Fix:** `src/libxmsg/xmsg_time.h`, `xmsg_elapsed_ms()`: a time earlier than the start counts as no
-time passed; the 32-bit wrap still works. All the timers above use it. Tests:
-`a_tick_older_than_the_send_is_no_time_passed` (test_tad_asker, fails on the old code) and
-`elapsed_time_survives_the_wrap_and_an_older_time` (test_smoke).
-
-**Left open:** case F re-run on lane 2 with the fixed library, then this entry goes. The type 07
-message with word FFEDh that the asker sent after failing is not explained here.
+**Still not known:** DEL inside a program's read, other echo strategies, other terminals than the
+console, and what SINTRAN does for BS (our echo erases for BS too). Fix to make: no local echo for
+DEL in a session (the host's `^` is the echo); BS only after it is measured.
 
 # libcosmos
 
