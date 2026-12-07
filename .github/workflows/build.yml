@@ -45,6 +45,8 @@ jobs:
       - name: Test
         run: ctest --test-dir build --output-on-failure
 
+  # The Windows build is made the way nd100x makes its release: MSYS2 MINGW64, GCC and Ninja,
+  # the program linked -static, and a check that it imports Windows' own DLLs only.
   host-windows:
     name: Windows MinGW gcc
     runs-on: windows-latest
@@ -55,13 +57,41 @@ jobs:
       - uses: actions/checkout@v7
       - uses: msys2/setup-msys2@v2
         with:
-          msystem: UCRT64
+          msystem: MINGW64
           update: true
-          install: mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-cmake mingw-w64-ucrt-x86_64-ninja
+          install: mingw-w64-x86_64-gcc mingw-w64-x86_64-cmake mingw-w64-x86_64-ninja
       - name: Configure
         run: cmake -S src -B build -G Ninja -DXMSG_BUILD_TESTS=ON -DXMSG_WITH_COSMOS=ON -DXMSG_WERROR=ON -DCMAKE_BUILD_TYPE=Release
       - name: Build
         run: cmake --build build
+      - name: Test
+        run: ctest --test-dir build --output-on-failure
+      - name: Check the program needs only DLLs that Windows has
+        run: |
+          set -euo pipefail
+          exe=build/examples/host_tad_telnet/host_tad_telnet.exe
+          sys="$(cygpath -u "${WINDIR:-C:\Windows}")/System32"
+          [ -f "$exe" ] || { echo "::error::no $exe"; exit 1; }
+          [ -d "$sys" ] || { echo "::error::no System32 at $sys"; exit 1; }
+          missing=0
+          for dll in $(objdump -p "$exe" | awk '/DLL Name:/ {print $3}'); do
+            # Read the whole listing: "grep -q" would end the pipe early and fail under pipefail.
+            if ls "$sys" | grep -ixF "$dll" > /dev/null; then continue; fi
+            case "$dll" in api-ms-win-*|API-MS-WIN-*) continue ;; esac
+            echo "::error::$exe needs $dll, which is not part of Windows"
+            missing=1
+          done
+          exit $missing
+
+  host-macos:
+    name: macOS clang
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Configure
+        run: cmake -S src -B build -DXMSG_BUILD_TESTS=ON -DXMSG_WITH_COSMOS=ON -DXMSG_WERROR=ON -DCMAKE_BUILD_TYPE=Release
+      - name: Build
+        run: cmake --build build --parallel
       - name: Test
         run: ctest --test-dir build --output-on-failure
 
