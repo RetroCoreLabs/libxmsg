@@ -1,0 +1,189 @@
+# COSMOS file server: design
+
+Status: written 7 December 2026. Ronny read it and started step 1 (section 5) on 8 December 2026.
+No server code exists yet.
+
+## 1. What it is for
+
+A COSMOS file server answers SINTRAN's file access: a SINTRAN user runs `COPY-FILE`,
+`LIST-FILES` or `FILE-STATISTICS` naming a file on another system, and that system's
+`*FA-SERVER` serves the file. We want our own server, in C, so that:
+
+- **sintranx** can be a file server, to other machines and to programs on its own emulated
+  machine (its plan, `src/docs/plan-tadadm-cosmos.md` in the sintranx repository);
+- **a Pi Pico or ESP32 board** can serve files from its flash or an SD card to a real ND.
+
+One server, both places. Today libcosmos has the **client** side only (read, write and list files
+on a SINTRAN machine).
+
+## 2. Where the requirements come from
+
+| Source | What it gave | Checked by me |
+|---|---|---|
+| Ronny, 2026-12-07 | client and server as separate libraries, maybe with a shared one, so a small board can take only what it needs | his decision |
+| The sintranx session, 2026-12-07 | the requirements in section 4 | no: its statements |
+| The retroio session | its C# server, read from its code, bug list and history, nothing run (2026-12-07) | section 7 |
+| This repository's captures, `extras/tests/vectors/fa_*.h` | every message of a read, write, listing, statistics and refused open, both directions, between two real SINTRAN machines | yes: they exist and the client tests replay them |
+
+## 3. Three libraries
+
+Today `cosmos::cosmos` holds everything. Of its files, **only the client
+(`src/libcosmos/fa/fa_client.*`) uses libxmsg**: the message formats, QFORM, the password fold
+and the text forms depend on nothing but each other (read from their `#include` lines).
+
+| Library | CMake target | Holds | Needs |
+|---|---|---|---|
+| COSMOS common | `cosmos::common` | message head and counters, QFORM, password fold, text forms, error numbers, and the message layouts both sides share | nothing |
+| COSMOS client | `cosmos::client` | today's client | common, libxmsg |
+| COSMOS server | `cosmos::server` | the new server | common only |
+| Server on libxmsg (small) | `cosmos::server_xmsg` | connects the server to a libxmsg node | server, libxmsg |
+
+- **Build switches:** `XMSG_WITH_COSMOS_CLIENT` and `XMSG_WITH_COSMOS_SERVER`, each pulling in
+  common. The existing `XMSG_WITH_COSMOS` stays as "both", so XMSGGW and others keep building.
+- **The split of today's request and reply files:** they are written from the client's point of
+  view (the client *builds* requests and *reads* replies). The server needs the opposite. The
+  field layouts move to common and each side keeps its own direction.
+- **Arduino:** the IDE compiles every file under `src/`, whatever the sketch uses. What reaches the
+  board is decided at link time: unused functions should be left out. **Not measured on these
+  builds.** If they are not left out, each `.c` file gets a guard a sketch can switch off, as
+  `src/libxmsg_tcp` already does for boards. Step 1 measures this before anything else.
+
+## 4. The server's shape
+
+### 4.1 Not tied to the carrier
+
+The protocol part does not know how messages travel. It takes a message in (bytes, and a number
+for the conversation it belongs to) and hands messages out through a callback; the carrier tells
+it when a message it sent was received or refused.
+
+Two carriers use it:
+
+```mermaid
+flowchart TB
+    S["cosmos::server<br/>the protocol: steps, replies, limits"]
+    A["cosmos::server_xmsg<br/>on a libxmsg node (a board, a PC tool)"]
+    B["in ndmonlib<br/>on its own XMSG ports (sintranx, nd100x)"]
+    ST["Storage and password check<br/>(supplied by the program)"]
+    A --> S
+    B --> S
+    S --> ST
+```
+
+- **On a libxmsg node** (boards): the small adapter registers the name `*FA-SERVER`, answers the
+  connect letter and passes messages both ways.
+- **In ndmonlib** (sintranx): ndmonlib hosts the server on its own XMSG ports, so a program on the
+  same emulated machine reaches it with no line, and a remote one through ndmonlib's network side.
+  That adapter belongs to ndmonlib, not to this repository.
+- With the server switched off, nothing registers `*FA-SERVER` (sintranx's requirement, so the
+  real SINTRAN file server can run instead).
+
+### 4.2 Storage is the program's
+
+The server opens no files and decides no access rights. The program supplies a table of
+operations in SINTRAN terms (from sintranx's list):
+
+| Operation | What it means |
+|---|---|
+| check user | user name and password: allowed or refused, with the SINTRAN error |
+| open | a SINTRAN file name with an access type (read, write, create) |
+| read, write | by block |
+| set end of file, close | |
+| next entry | the next file of a user matching a name, for listings and statistics |
+| directory and user names | the names a listing shows |
+| create, delete | later steps |
+
+Each answer carries a SINTRAN error number when it fails, which the server passes on unchanged.
+sintranx puts this on its own file layer (rights, quotas, side files); a board puts it on a flash
+or SD card file system.
+
+### 4.3 Slow storage
+
+A storage call may answer **inside the call** (a PC) or **later** (a slow SD card on a board): the
+program then calls `done` with the result when it has it. While the server waits it keeps
+acknowledging and answering everything else, and at most one storage call per conversation is
+outstanding. The server has no threads of its own: on a board the program decides which task or
+core does the storage work (on the ESP32-S2, a low-priority task; on a two-core chip, the other
+core).
+
+### 4.4 Limits and memory
+
+- Default limits from sintranx: **4 servers, 29 open files each**; the program may set others.
+  (The 4 and 29 come from the COSMOS operator guide via sintranx; not checked by me.)
+- Everything is in arrays the program provides or sizes at compile time; nothing is allocated
+  while running (the house rule for this repository).
+- A board would set much smaller limits, such as 1 server and 2 open files.
+- **Memory per conversation: not measured.** A block is 2,048 bytes and leaves as two
+  1,024-byte data messages, so one block buffer per active conversation is the likely
+  largest item. Step 1 measures it.
+
+## 5. How it is proven
+
+Each step has a test that can fail, and nothing is written from a guess (a field we have not
+seen a real server send is a defect entry, not a default value).
+
+1. **Measure:** how much a board build grows with a library linked but unused, and with it used.
+2. **Replay the captures from the server's side:** feed the client's captured messages in, and
+   the server must send the real server's captured messages back **byte for byte**, with the
+   storage answering from a table. All five captures (read, write, listing, statistics, refused
+   open).
+3. **Our client against our server**, in memory and over TCP, including slow storage and lost
+   frames.
+4. **A real SINTRAN as the client:** nd100x running SINTRAN copies a file from our server and
+   lists our files.
+5. **sintranx:** its ndmonlib adapter, and the capture of a real SINTRAN file server it offers
+   (a lane-2 recording), for anything the five captures do not show.
+6. **A board:** XMSGGW serving from flash, then SD card, on the bench against the real ND.
+
+Test partners that are available (Ronny, 2026-12-07):
+- **RetroIO's file server, inside RetroServer.** It works, so our CLIENT can always be tested
+  against it, and our server can be compared with it on the same requests. Needs some setting up
+  before the tests (what exactly: to be written down when it is first done). It is a second
+  implementation, not the authority: agreeing with it catches regressions, it does not prove
+  that we behave as SINTRAN does.
+- **SINTRAN itself on the nd100x emulator** (D100, D102 or another configured machine), as the
+  client in step 4 and as a real file server for the client. This is the authority.
+
+Order of operations, from sintranx: connect, reserve, listing, open, read, close first; then
+write, create, delete.
+
+## 6. Not known yet
+
+- How the real server behaves when two clients read the same file, or a client disappears
+  midway; how long it keeps a seat. A board needs a rule for the second.
+- Open client defects that matter here too: C2 (the short-acknowledgement counter past 127) and
+  C3 (a failed write leaves the file open), in `extras/BUGS.md`.
+- Which SINTRAN errors a board should give for its own failures (card removed, card full).
+
+## 7. What RetroIO's server says (the retroio session, 2026-12-07)
+
+Read from RetroIO's code, bug list and history; nothing was run, and none of it is checked here.
+Its own warning: most "live on D100" tests test RetroIO's CLIENT against D100's server. That real
+SINTRAN used RetroIO's SERVER rests on source comments and commit messages, not on tests.
+
+- **Where:** RetroIO `src/RetroIO.Protocols.Xmsg.Servers/src/Fa/` (FaServer, FaServerSession,
+  FaServerStatus, read/write/command drivers); the reply envelope in
+  `src/RetroIO.Protocols.Xmsg/src/Fa/FaServerConversation.cs`; storage in
+  `src/RetroIO.Protocols.Xmsg.Ndfs/`.
+- **Operations it serves:** reserve, release, open, close, read, write, set block size, create,
+  delete, the SINTRAN special request (directory walk, file information), change file entry. No
+  rename. Its comments disagree on which request codes it refuses.
+- **Shown with real SINTRAN, by its comments and commits:** a 12,690-byte file read and written
+  from D100; a listing by D100 (and the acknowledgement counter's 7-bit wrap, which matches our
+  open client defect C2); change of user captured from D102; rights/password error 48 on D100;
+  a repeated request told apart from a new conversation; open refused with error 39.
+  **Not shown:** create (served, but COPY-FILE never sends it), delete (only its own client).
+- **Its storage interface:** list files, create, delete, open (for writing or not), close, read
+  and write at an offset, set length; the caller's identity on every call. Close to sintranx's
+  SINTRAN-level table in section 4.2.
+- **Not to be copied as fact (its words):** the answer 97 to a write on a read-only pack; what to
+  answer a request from a connection made before our restart (D100 then hangs); reserve and walk
+  for an unknown user; several status codes not captured; the connection-number limit; listing
+  entries built from Windows file facts; D100 sometimes ending a listing early with 002C (cause
+  unknown).
+- **Captures to use:** RetroIO `src/DOC/captures/FA-READ-WRITE-2026-08-04/` (list, read, write,
+  refused open, with decoders), `2026-11-22-fa-two-listings-change-user-d102.pcap`,
+  `2026-11-21-xmsg-restart-d102-over-ethernet-hub.pcap`, and `src/DOC/protocols/fa-qform.md`.
+- **Live test set-up:** RetroIO's `XmsgNodeLiveD100Tests` puts a node on D100's HDLC line 2 at
+  127.0.0.1:10362 (D100 knows it as D19999), skipped unless `RETROIO_RUN_ON_D100` names the test.
+  On D100: `COPY-FILE D19999(SYSTEM)."RCLIVE:TXT",(SYSTEM)RCLIVE:TXT`, `LIST-FILES D19999(SYSTEM).`
+  D100 is shared with other sessions: ask Ronny before driving it.
