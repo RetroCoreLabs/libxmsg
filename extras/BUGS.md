@@ -115,9 +115,11 @@ answers there is not measured either.
 **Why it is open:** a reply that has not been seen from a real server would be a guess. What to
 do: capture each from SINTRAN's own file server on nd100x (design step 5), one at a time.
 
-## S4 - the server resends nothing by itself, and a repeat during a write is not handled
+## S4 - the server's resending is not tested, and a repeat during a write is not handled
 
-**Where:** `src/libcosmos/fa/fa_server.c`, `fa_server_message()` and `handle_request()`.
+**Where:** `src/libcosmos/fa/fa_server.c`, `fa_server_message()` and `handle_request()`;
+`src/libcosmos/fa/fa_server_xmsg.c`, `port_on_error()`, `port_on_peer_restart()`, `port_tick()`
+and `port_poll_tx()`.
 
 **What:** the client's short acks are read and ignored: when a reply or data message is lost
 above the link, the server waits until the client repeats its request, and then sends the same
@@ -125,9 +127,18 @@ answer again. A request repeated while the server waits for a write's two data m
 while a slow storage job is out, is counted in `stats.malformed` and dropped. How long a real
 server waits before it resends, and whether it resends at all above the link, is not known.
 
-**Why it is open:** design step 3 (lost frames between our client and our server) and step 5
-(SINTRAN) will show it. What to do: drop frames on the in-memory pair, and capture a real
-server with a client that stops acknowledging.
+On a libxmsg node (`src/libcosmos/fa/fa_server_xmsg.c`) the connector sends a frame again
+after XENSE, after a peer restart, or when the node has not reported it delivered within
+`ack_timeout_ms`. A data message queued for a repeated request is dropped once the seat has
+moved on to another request. **None of these four paths has been exercised by a test.** In
+design step 3 (8 December 2026) frames were lost and doubled on the in-memory pair both ways,
+but the link layer (LAPB) put every one back by itself, and the connector's counters stayed at
+0 in every run.
+
+**Why it is open:** step 3 did not reach it (above); step 5 (SINTRAN) may. What to do: a test
+that makes the client node restart its count (a reachability request) while a reply is in
+flight, and one that refuses a frame with XENSE; and capture a real server with a client that
+stops acknowledging.
 
 # libhdlc (moved in from RetroCoreLabs/libhdlc, 2026-11-10)
 

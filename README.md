@@ -116,7 +116,7 @@ then libhdlc**. libxmsg_tcp is optional and only moves bytes for libxmsg.
 |---|---|---|---|---|
 | libhdlc | [src/libhdlc](src/libhdlc/README.md) | `hdlc::hdlc` | frames on a line; the ESP32-S2 line driver | in use; one Pico limitation (L-PICO) |
 | libxmsg | [src/libxmsg](src/libxmsg/README.md) | `xmsg::xmsg` | link, messages, names, terminal sessions, console | in use; one terminal input gap (B1) |
-| libcosmos | [src/libcosmos](src/libcosmos/README.md) | `cosmos::client`, `cosmos::server` (`cosmos::cosmos`: both) | files on a SINTRAN machine | client in use, defects C1 to C3; server new, matches five captures, not yet tried against a real SINTRAN (S1 to S4) |
+| libcosmos | [src/libcosmos](src/libcosmos/README.md) | `cosmos::client`, `cosmos::server`, `cosmos::server_xmsg` (`cosmos::cosmos`: all) | files on a SINTRAN machine | client in use, defects C1 to C3; server new, matches five captures and serves our own client, not yet tried against a real SINTRAN (S1 to S4) |
 | libxmsg_tcp | [src/libxmsg_tcp](src/libxmsg_tcp/README.md) | `xmsg::tcp` | HDLC over TCP for PC programs | new; not yet tried against nd100x |
 
 Every folder has its own README: [src](src/README.md), [examples](examples/README.md) and
@@ -185,10 +185,13 @@ reachable.
   completion of the command word. The XMSGGW gateway runs it on an ESP32-S2.
 - **TCP transport** (`xmsg::tcp`): listen or connect; tested between two library nodes, not yet
   against nd100x.
-- **Tests, 7 December 2026:** 32 tests with libcosmos on; 29 pass and 3 need a running nd100x and
+- **COSMOS file server** (`libcosmos`, new 8 December 2026): answers the five captured exchanges
+  byte for byte, and serves whole files to our own client on a libxmsg node; not yet tried
+  against a real SINTRAN.
+- **Tests, 8 December 2026:** 34 tests with libcosmos on; 31 pass and 3 need a running nd100x and
   are skipped. The GitHub build passes on Linux, Windows (MinGW) and macOS.
-- **Still to come:** the ESP32 and Pico examples in this repository, the COSMOS file server, and
-  the FTP command core.
+- **Still to come:** the ESP32 and Pico examples in this repository, the file server against a
+  real SINTRAN, and the FTP command core.
 
 ## Current limitations
 

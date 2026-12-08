@@ -238,6 +238,20 @@ void fa_server_job_done(FaServer *s, FaServerJob *job);
 /** @brief Seats in use. */
 unsigned fa_server_seats_used(const FaServer *s);
 
+/**
+ * @brief Is this message body a connect letter for *FA-SERVER? Reads only; counts nothing.
+ */
+bool fa_server_is_letter(const uint8_t *body, size_t len);
+
+/**
+ * @brief Give a seat back at once, sending nothing and telling the storage nothing.
+ *
+ * For a carrier that took a letter and then could not carry the conversation (no room for its
+ * session); nothing can be open in the seat then. A conversation that ends normally ends with
+ * session finished instead.
+ */
+void fa_server_forget(FaServer *s, unsigned seat);
+
 #ifdef __cplusplus
 }
 #endif

@@ -1,8 +1,9 @@
 # COSMOS file server: design
 
-Status: written 7 December 2026. Steps 1 and 2 (section 5) done 8 December 2026; results in
-sections 5.1 and 5.2. The server (`src/libcosmos/fa/fa_server.*`) matches the five captures; it
-has not yet talked to a real SINTRAN.
+Status: written 7 December 2026. Steps 1, 2 and 3 (section 5) done 8 December 2026; results in
+sections 5.1 to 5.3. The server (`src/libcosmos/fa/fa_server.*`) matches the five captures and
+carries whole files to our own client on a libxmsg node (`fa_server_xmsg.*`); it has not yet
+talked to a real SINTRAN.
 
 ## 1. What it is for
 
@@ -208,8 +209,49 @@ serves files pays only for the server code it calls.
   (the next object index), as `fa_requests.h` says. The xmsg-decode notes say the cursor stays
   0000 after the first request. The server follows the capture.
 
-Next is step 3: our client against our server, in memory and over TCP, which needs the small
-`cosmos::server_xmsg` connector to a libxmsg node.
+### 5.3 Step 3 results (8 December 2026)
+
+- **Built:** `cosmos::server_xmsg` (`fa_server_xmsg.h`, `fa_server_xmsg.c`), the server on a
+  libxmsg node. The program's `on_letter` hands it each port-0 letter; a letter for
+  `*FA-SERVER` gets a session whose port is the conversation's session port. Every frame it sends
+  is 82/84 (frame flags / role), as all 96 of D102's file-access frames with a sub-header in
+  `capture-read.txt` are (counted 8 December 2026). It sends one frame per conversation at a
+  time and waits for the node to report it delivered; a real server sends its ack, reply and
+  first data message in one burst. That is slower, but the bytes on the wire are the same.
+- **Two connector faults found by reading, fixed before the test ran:** (1) the server frees a
+  seat when session finished comes in, while its close is still on the way, so a new letter can
+  take that seat at once; ports are therefore a pool of their own, not one per seat, and the new
+  conversation gets another port. (2) A data message takes its bytes from the seat's block when
+  it is sent; a copy queued for a repeated request is dropped once the seat has moved on to
+  another request (the block then holds other bytes, and the client only asks again after it
+  has both halves).
+- **Two small additions to `cosmos::server`:** `fa_server_is_letter()` (the letter check, now
+  shared) and `fa_server_forget()` (give a seat back when the carrier cannot take the
+  conversation).
+- **Proven:** `extras/tests/test_cosmos_loop.c`, our client on node 100 against our server on
+  node 102, with a file store in the test. Whole files, byte for byte: a 3-block read; a 7000-byte
+  write read back, with its length set at the end; a second create of the same name refused with
+  62; a missing file (46) and an unknown user (48) refused; a listing of three files with the
+  directory and user names; two conversations at once; five reads back to back on one seat; a
+  letter arriving while another conversation's close is still in flight (the test measures that
+  this really happened); every storage job answered 30 ms later; and the read and write again
+  with every 7th frame lost and every 11th sent twice, both ways. Read, write and listing also
+  run over a loopback TCP connection. After every case: no seat, no port and no file left open.
+  381 checks.
+- **The test can fail:** two deliberate breakages each made it fail: every data message sending
+  the first half of the block (9 checks), and a closing port taken as the live one (5 checks).
+  The second was only caught after the in-flight-close case was added. Before that, all frames
+  from one client arrive in order, so a client's acknowledgement of a close always came ahead
+  of its own next letter.
+- **What the lost frames did NOT test:** the link layer (LAPB) put back every lost and doubled
+  frame by itself. In every run the connector's own counters stayed at 0: no frame sent again
+  after XENSE, a peer restart or an acknowledgement timeout, and no stale data message dropped.
+  Those paths are written but not yet exercised by any test (BUGS.md S4).
+- **Also run:** clang with warnings as errors under WSL, and the whole suite there and with
+  MinGW: 34 tests, 31 pass, 3 skipped (they need a running nd100x).
+
+Next is step 4: a real SINTRAN as the client. nd100x runs SINTRAN, copies a file from our server
+and lists our files.
 
 ## 6. Not known yet
 

@@ -136,6 +136,7 @@ add_library(xmsg::xmsg ALIAS xmsg)
 #   cosmos::common  QFORM, the password fold, the FA message layouts and text forms. Needs nothing.
 #   cosmos::client  the file client (fa_client.c), on a libxmsg node. Needs common and xmsg::xmsg.
 #   cosmos::server  the file server (fa_server.c), with no carrier. Needs common only.
+#   cosmos::server_xmsg  the file server on a libxmsg node (fa_server_xmsg.c).
 #   cosmos::cosmos  everything that is switched on; kept so existing users build unchanged.
 # Arduino does not use these targets: it compiles every file under src/ and the linker keeps only
 # what a sketch calls (measured on the ESP32-S2, design section 5.1).
@@ -170,6 +171,15 @@ if(XMSG_WITH_COSMOS_SERVER)
     target_link_libraries(cosmos_server PUBLIC cosmos::common PRIVATE house_warnings)
     add_library(cosmos::server ALIAS cosmos_server)
     target_link_libraries(cosmos INTERFACE cosmos::server)
+
+    # The server on a libxmsg node (fa_server_xmsg.c): a separate target so cosmos::server
+    # itself keeps needing nothing but common (ndmonlib carries it on its own XMSG ports).
+    add_library(cosmos_server_xmsg STATIC libcosmos/fa/fa_server_xmsg.c)
+    target_include_directories(cosmos_server_xmsg PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
+    target_link_libraries(cosmos_server_xmsg PUBLIC cosmos::server xmsg::xmsg
+                          PRIVATE house_warnings)
+    add_library(cosmos::server_xmsg ALIAS cosmos_server_xmsg)
+    target_link_libraries(cosmos INTERFACE cosmos::server_xmsg)
 endif()
 if(XMSG_WITH_FTP AND NOT XMSG_WITH_COSMOS)
     message(FATAL_ERROR "XMSG_WITH_FTP needs XMSG_WITH_COSMOS.")

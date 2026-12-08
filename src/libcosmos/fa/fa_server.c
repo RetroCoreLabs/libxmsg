@@ -770,31 +770,49 @@ static void send_confirm(FaServer *s, FaServerSeat *seat)
     send_body(s, seat, confirm, sizeof confirm);
 }
 
-int fa_server_letter(FaServer *s, uint32_t carrier_ref, const uint8_t *body, size_t len)
+bool fa_server_is_letter(const uint8_t *body, size_t len)
 {
     const size_t name_len = sizeof LETTER_SERVICE - 1u;
     size_t payload;
     size_t extra;
-    uint16_t word;
-    unsigned i;
-    FaServerSeat *seat = NULL;
 
-    if (s == NULL || body == NULL || len < 4u)
+    if (body == NULL || len < 4u)
     {
-        return -1;
+        return false;
     }
     payload = be16(body + 2);
     extra = 4u + payload;
     /* The service name first (FF 0A "*FA-SERVER"), then after the two strings the extras:
      * 07E2 0000 <word> ... (every captured letter). */
-    if (body[1] != LETTER_XSLET || len < extra + 6u || payload < 2u + name_len ||
-        body[4] != 0xFFu || body[5] != name_len ||
-        memcmp(body + 6, LETTER_SERVICE, name_len) != 0 || be16(body + extra) != LETTER_EXTRA_ID)
+    return body[1] == LETTER_XSLET && len >= extra + 6u && payload >= 2u + name_len &&
+           body[4] == 0xFFu && body[5] == name_len &&
+           memcmp(body + 6, LETTER_SERVICE, name_len) == 0 && be16(body + extra) == LETTER_EXTRA_ID;
+}
+
+void fa_server_forget(FaServer *s, unsigned seat)
+{
+    if (s != NULL && seat < s->cfg.seat_count)
+    {
+        free_seat(&s->cfg.seats[seat]);
+    }
+}
+
+int fa_server_letter(FaServer *s, uint32_t carrier_ref, const uint8_t *body, size_t len)
+{
+    uint16_t word;
+    unsigned i;
+    FaServerSeat *seat = NULL;
+
+    if (s == NULL)
+    {
+        return -1;
+    }
+    if (!fa_server_is_letter(body, len))
     {
         s->stats.malformed++;
         return -1;
     }
-    word = be16(body + extra + 4u);
+    word = be16(body + 4u + be16(body + 2) + 4u);
 
     for (i = 0; i < s->cfg.seat_count; i++)
     {
