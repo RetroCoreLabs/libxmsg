@@ -130,21 +130,46 @@ target_link_libraries(xmsg PUBLIC hdlc::hdlc PRIVATE house_warnings)
 add_library(xmsg::xmsg ALIAS xmsg)
 
 # ---------------------------------------------------------------------------------------------
-# libcosmos (P6 onward)
+# libcosmos: COSMOS file access (extras/docs/cosmos/file-server-design.md, section 3)
 # ---------------------------------------------------------------------------------------------
-# COSMOS file access over XMSG: QFORM, the FA messages and the read client. Needs xmsg::xmsg.
-if(XMSG_WITH_COSMOS)
-    add_library(cosmos STATIC
+# Split so a program takes only the side it needs (Ronny, 2026-12-07):
+#   cosmos::common  QFORM, the password fold, the FA message layouts and text forms. Needs nothing.
+#   cosmos::client  the file client (fa_client.c), on a libxmsg node. Needs common and xmsg::xmsg.
+#   cosmos::server  the file server (fa_server.c), with no carrier. Needs common only.
+#   cosmos::cosmos  everything that is switched on; kept so existing users build unchanged.
+# Arduino does not use these targets: it compiles every file under src/ and the linker keeps only
+# what a sketch calls (measured on the ESP32-S2, design section 5.1).
+option(XMSG_WITH_COSMOS_CLIENT "Build cosmos::client, the COSMOS file client" ${XMSG_WITH_COSMOS})
+option(XMSG_WITH_COSMOS_SERVER "Build cosmos::server, the COSMOS file server" ${XMSG_WITH_COSMOS})
+if(XMSG_WITH_COSMOS OR XMSG_WITH_COSMOS_CLIENT OR XMSG_WITH_COSMOS_SERVER)
+    add_library(cosmos_common STATIC
         libcosmos/qform/qform.c
         libcosmos/sintran/sintran_password.c
         libcosmos/fa/fa_envelope.c
         libcosmos/fa/fa_requests.c
         libcosmos/fa/fa_replies.c
-        libcosmos/fa/fa_client.c
         libcosmos/fa/fa_text.c)
-    target_include_directories(cosmos PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
-    target_link_libraries(cosmos PUBLIC xmsg::xmsg PRIVATE house_warnings)
+    target_include_directories(cosmos_common PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
+    target_link_libraries(cosmos_common PRIVATE house_warnings)
+    add_library(cosmos::common ALIAS cosmos_common)
+
+    add_library(cosmos INTERFACE)
+    target_link_libraries(cosmos INTERFACE cosmos::common)
     add_library(cosmos::cosmos ALIAS cosmos)
+endif()
+if(XMSG_WITH_COSMOS_CLIENT)
+    add_library(cosmos_client STATIC libcosmos/fa/fa_client.c)
+    target_include_directories(cosmos_client PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
+    target_link_libraries(cosmos_client PUBLIC cosmos::common xmsg::xmsg PRIVATE house_warnings)
+    add_library(cosmos::client ALIAS cosmos_client)
+    target_link_libraries(cosmos INTERFACE cosmos::client)
+endif()
+if(XMSG_WITH_COSMOS_SERVER)
+    add_library(cosmos_server STATIC libcosmos/fa/fa_server.c)
+    target_include_directories(cosmos_server PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
+    target_link_libraries(cosmos_server PUBLIC cosmos::common PRIVATE house_warnings)
+    add_library(cosmos::server ALIAS cosmos_server)
+    target_link_libraries(cosmos INTERFACE cosmos::server)
 endif()
 if(XMSG_WITH_FTP AND NOT XMSG_WITH_COSMOS)
     message(FATAL_ERROR "XMSG_WITH_FTP needs XMSG_WITH_COSMOS.")

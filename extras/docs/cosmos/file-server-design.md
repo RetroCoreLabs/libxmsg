@@ -1,7 +1,8 @@
 # COSMOS file server: design
 
-Status: written 7 December 2026. Step 1 (section 5) done 8 December 2026; results in section 5.1.
-No server code exists yet.
+Status: written 7 December 2026. Steps 1 and 2 (section 5) done 8 December 2026; results in
+sections 5.1 and 5.2. The server (`src/libcosmos/fa/fa_server.*`) matches the five captures; it
+has not yet talked to a real SINTRAN.
 
 ## 1. What it is for
 
@@ -13,8 +14,8 @@ A COSMOS file server answers SINTRAN's file access: a SINTRAN user runs `COPY-FI
   machine (its plan, `src/docs/plan-tadadm-cosmos.md` in the sintranx repository);
 - **a Pi Pico or ESP32 board** can serve files from its flash or an SD card to a real ND.
 
-One server, both places. Today libcosmos has the **client** side only (read, write and list files
-on a SINTRAN machine).
+One server, both places. Before 8 December 2026 libcosmos had the **client** side only (read,
+write and list files on a SINTRAN machine).
 
 ## 2. Where the requirements come from
 
@@ -40,9 +41,11 @@ and the text forms depend on nothing but each other (read from their `#include` 
 
 - **Build switches:** `XMSG_WITH_COSMOS_CLIENT` and `XMSG_WITH_COSMOS_SERVER`, each pulling in
   common. The existing `XMSG_WITH_COSMOS` stays as "both", so XMSGGW and others keep building.
-- **The split of today's request and reply files:** they are written from the client's point of
-  view (the client *builds* requests and *reads* replies). The server needs the opposite. The
-  field layouts move to common and each side keeps its own direction.
+- **The request and reply files stay whole in common** (changed 8 December 2026 from "split each
+  file by direction"). A request and a reply have the same head (envelope, `92 <op> 92 <seq>`),
+  so the server reads requests with the existing parser in `fa_replies.c` and builds its replies
+  in `fa_server.c` with QFORM. Step 1 showed that unused functions cost a board nothing, so
+  splitting the files by direction would not save flash.
 - **Arduino:** the IDE compiles every file under `src/`, whatever the sketch uses. What reaches the
   board is decided at link time, and step 1 measured it (section 5.1): files and functions a
   sketch does not call are left out, so the server needs no per-file guards for boards.
@@ -178,6 +181,35 @@ sizes were read from the linker's map file, per object file of the library.
 What this means for the design: the split into libraries in section 3 is for the build switches
 and for programs that use CMake; it is not needed to keep a board's flash small. A board that
 serves files pays only for the server code it calls.
+
+### 5.2 Step 2 results (8 December 2026)
+
+- **Built:** `cosmos::common` and `cosmos::client` split out of the old single library (no change
+  in behaviour; every earlier test still passes), and `cosmos::server` (`fa_server.h`,
+  `fa_server.c`), which needs only common.
+- **Proven:** `extras/tests/test_cosmos_server.c` feeds every client message of the five
+  captures to the server, and the server's messages equal the real server's, in order. The
+  storage answers from the capture (the file's bytes, object entries, directory entry), so what
+  is checked is the server's own part: replies, counters, tokens, the short acks, where each
+  value sits. 1,257 checks. The test links the server without libxmsg.
+- **Not compared, each with a reason the test checks:** the pad byte that makes a message even
+  (a real server leaves old buffer content there), and in the user reply the bytes after the
+  name's apostrophe, which the test shows are equal to the real server's previous reply at the
+  same offsets (left over in its buffer). Ours are zeros in both places.
+- **The test can fail:** three deliberate breakages (a wrong constant in the walk reply, a wrong
+  bit on a data message's counter, a wrong word in the close) each made it fail.
+- **Also run:** the same five with storage that answers later (slow storage); a repeated letter
+  (same confirm, no new seat); a repeated request (same answer, no second storage call); a full
+  server; a request it does not know; a message for no conversation. Clang with warnings as
+  errors, and the address and undefined-behaviour checkers: clean.
+- **What it does not do yet:** BUGS.md S1 to S4. Anything no capture shows is acknowledged and
+  never answered, so it fails where it can be seen instead of being answered with a guess.
+- **A disagreement found on the way:** the listing capture's walk cursor counts 0001, 0002, ...
+  (the next object index), as `fa_requests.h` says. The xmsg-decode notes say the cursor stays
+  0000 after the first request. The server follows the capture.
+
+Next is step 3: our client against our server, in memory and over TCP, which needs the small
+`cosmos::server_xmsg` connector to a libxmsg node.
 
 ## 6. Not known yet
 

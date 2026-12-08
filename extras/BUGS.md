@@ -72,6 +72,63 @@ a block before its write request goes out (the client then needs a 2048-byte buf
 check-only call on the source), so a failure is found while no block is announced and the
 normal teardown (close, release, session finished) can run.
 
+## S1 - the server's conversation numbers, and a full server, are not understood
+
+**Where:** `src/libcosmos/fa/fa_server.c`, `fa_server_letter()`.
+
+**What:** the server numbers its conversations from `first_conversation` up by one, and never
+wraps or reuses a number on purpose. When every seat is taken it drops the letter and answers
+nothing. Real servers' numbers are small (0004 to 0046 in the captures), and a live D100 ignored
+a confirm carrying 0E02 (the xmsg-decode notes, not checked here); what a real server does when
+its count grows, and
+what it answers when it has no free seat, is not known.
+
+**Why it is open:** no capture of a server with many conversations behind it or with every seat
+taken. What to do: on nd100x, open more file-access conversations to one SINTRAN than it has
+seats, and capture the answers and the numbers.
+
+## S2 - the server's short-ack count past 127 is not verified
+
+**Where:** `src/libcosmos/fa/fa_server.c`, `send_ack()`.
+
+**What:** the same question as C2 from the server's side: the count of short acks goes up by
+one per message received and is sent as an 8-bit number, so past 0x7F it has bit 7 set. The
+captures stop at 0x36 (the listing).
+
+**Why it is open:** as C2. What to do: capture a real server answering a transfer of more than
+about 40 blocks.
+
+## S3 - requests the captures do not show are acknowledged and never answered
+
+**Where:** `src/libcosmos/fa/fa_server.c`, `handle_request()`, `handle_special()`, `unsupported()`.
+
+**What:** the server answers only what the five captures show: reserve, release, open (read,
+and write with create), close, set block size 2048, read, write, file information, set end of
+file, the directory walk, the directory and user names, session finished. Anything else is
+acknowledged, counted in `stats.unsupported` and left unanswered, so the client stops and the
+count shows why: other operations (create, delete, change file entry, rename; RetroIO serves
+some of them, its comments disagree on which), another block size, an open without a reserve,
+a second open, and read, write, close or file information with no file open. An open for
+writing of a file that exists (no quotes) goes to the storage like any open; what a real server
+answers there is not measured either.
+
+**Why it is open:** a reply that has not been seen from a real server would be a guess. What to
+do: capture each from SINTRAN's own file server on nd100x (design step 5), one at a time.
+
+## S4 - the server resends nothing by itself, and a repeat during a write is not handled
+
+**Where:** `src/libcosmos/fa/fa_server.c`, `fa_server_message()` and `handle_request()`.
+
+**What:** the client's short acks are read and ignored: when a reply or data message is lost
+above the link, the server waits until the client repeats its request, and then sends the same
+answer again. A request repeated while the server waits for a write's two data messages, or
+while a slow storage job is out, is counted in `stats.malformed` and dropped. How long a real
+server waits before it resends, and whether it resends at all above the link, is not known.
+
+**Why it is open:** design step 3 (lost frames between our client and our server) and step 5
+(SINTRAN) will show it. What to do: drop frames on the in-memory pair, and capture a real
+server with a client that stops acknowledging.
+
 # libhdlc (moved in from RetroCoreLabs/libhdlc, 2026-11-10)
 
 

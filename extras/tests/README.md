@@ -22,6 +22,7 @@ Unit tests, one program per area, run with `ctest --test-dir build`. Build with 
 | [`test_term.c`](test_term.c), [`test_auth.c`](test_auth.c), [`test_console.c`](test_console.c), [`test_console_tad.c`](test_console_tad.c) | Command line, users and login. |
 | [`test_tcp.c`](test_tcp.c) | Two nodes over `xmsg::tcp`. |
 | [`test_cosmos_fa.c`](test_cosmos_fa.c) | The file client replayed against captured server messages. |
+| [`test_cosmos_server.c`](test_cosmos_server.c) | The file server fed the captured client messages; it must send the real server's messages. Linked without libxmsg. |
 | [`test_util.h`](test_util.h) | The test helpers. |
 | [`CMakeLists.txt`](CMakeLists.txt) | Registers the tests. |
 

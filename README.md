@@ -116,7 +116,7 @@ then libhdlc**. libxmsg_tcp is optional and only moves bytes for libxmsg.
 |---|---|---|---|---|
 | libhdlc | [src/libhdlc](src/libhdlc/README.md) | `hdlc::hdlc` | frames on a line; the ESP32-S2 line driver | in use; one Pico limitation (L-PICO) |
 | libxmsg | [src/libxmsg](src/libxmsg/README.md) | `xmsg::xmsg` | link, messages, names, terminal sessions, console | in use; one terminal input gap (B1) |
-| libcosmos | [src/libcosmos](src/libcosmos/README.md) | `cosmos::cosmos` | files on a SINTRAN machine | client only; defects C1 to C3; no server |
+| libcosmos | [src/libcosmos](src/libcosmos/README.md) | `cosmos::client`, `cosmos::server` (`cosmos::cosmos`: both) | files on a SINTRAN machine | client in use, defects C1 to C3; server new, matches five captures, not yet tried against a real SINTRAN (S1 to S4) |
 | libxmsg_tcp | [src/libxmsg_tcp](src/libxmsg_tcp/README.md) | `xmsg::tcp` | HDLC over TCP for PC programs | new; not yet tried against nd100x |
 
 Every folder has its own README: [src](src/README.md), [examples](examples/README.md) and

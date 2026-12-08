@@ -6,7 +6,7 @@ Everything a program compiles. The Arduino IDE builds every `.c` file under this
 |---|---|
 | [`libhdlc/`](libhdlc/README.md) | Frames on a line. Can be used on its own (`hdlc::hdlc`). |
 | [`libxmsg/`](libxmsg/README.md) | The link, XMSG messages, name lookup, terminal sessions, console (`xmsg::xmsg`). |
-| [`libcosmos/`](libcosmos/README.md) | COSMOS file access, client side (`cosmos::cosmos`, off by default). |
+| [`libcosmos/`](libcosmos/README.md) | COSMOS file access: client and server (`cosmos::client`, `cosmos::server`, off by default). |
 | [`libxmsg_tcp/`](libxmsg_tcp/README.md) | Optional TCP connection for PC programs (`xmsg::tcp`). |
 | [`cmake/`](cmake/README.md) | Compiler settings shared by the targets. |
 
