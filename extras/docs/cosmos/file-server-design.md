@@ -1,6 +1,6 @@
 # COSMOS file server: design
 
-Status: written 7 December 2026. Ronny read it and started step 1 (section 5) on 8 December 2026.
+Status: written 7 December 2026. Step 1 (section 5) done 8 December 2026; results in section 5.1.
 No server code exists yet.
 
 ## 1. What it is for
@@ -44,9 +44,8 @@ and the text forms depend on nothing but each other (read from their `#include` 
   view (the client *builds* requests and *reads* replies). The server needs the opposite. The
   field layouts move to common and each side keeps its own direction.
 - **Arduino:** the IDE compiles every file under `src/`, whatever the sketch uses. What reaches the
-  board is decided at link time: unused functions should be left out. **Not measured on these
-  builds.** If they are not left out, each `.c` file gets a guard a sketch can switch off, as
-  `src/libxmsg_tcp` already does for boards. Step 1 measures this before anything else.
+  board is decided at link time, and step 1 measured it (section 5.1): files and functions a
+  sketch does not call are left out, so the server needs no per-file guards for boards.
 
 ## 4. The server's shape
 
@@ -112,9 +111,10 @@ core).
 - Everything is in arrays the program provides or sizes at compile time; nothing is allocated
   while running (the house rule for this repository).
 - A board would set much smaller limits, such as 1 server and 2 open files.
-- **Memory per conversation: not measured.** A block is 2,048 bytes and leaves as two
-  1,024-byte data messages, so one block buffer per active conversation is the likely
-  largest item. Step 1 measures it.
+- **Memory per conversation: not measured for the server** (it does not exist yet). A block is
+  2,048 bytes and leaves as two 1,024-byte data messages, so one block buffer per active
+  conversation may be the largest item: a guess until the server's own state can be measured.
+  For comparison, the client's state is 584 bytes (section 5.1).
 
 ## 5. How it is proven
 
@@ -145,6 +145,39 @@ Test partners that are available (Ronny, 2026-12-07):
 
 Order of operations, from sintranx: connect, reserve, listing, open, read, close first; then
 write, create, delete.
+
+### 5.1 Step 1 results (measured 8 December 2026)
+
+The two firmwares in the HDLCGW repository make a ready pair: **HDLCGW** uses only libhdlc,
+**XMSGGW** uses libxmsg and the COSMOS client. Both were built with Arduino ESP32 core 3.3.12 for
+the LOLIN S2 mini, against libxmsg at 874f379 (not the older copy pinned in HDLCGW), and the
+sizes were read from the linker's map file, per object file of the library.
+
+- **Linked but unused costs nothing.** Arduino builds the whole library into one archive
+  (`dot_a_linkage=true` in `library.properties`), and the linker takes only the object files a
+  sketch calls. HDLCGW's image holds 0 bytes from libcosmos and 0 from libxmsg's message code;
+  only the seven libhdlc files it uses are in it.
+- **Unused functions inside a used file are left out too.** In XMSGGW the linker dropped
+  `fa_client_state` and `fa_build_data_message`, which it does not call.
+- **The COSMOS client, used, costs 12,782 bytes of flash:**
+
+| File | Flash bytes |
+|---|---|
+| `fa_client.c` | 6,625 |
+| `fa_requests.c` | 2,375 |
+| `fa_replies.c` | 1,472 |
+| `fa_text.c` | 1,267 |
+| `qform.c` | 758 |
+| `fa_envelope.c` | 232 |
+| `sintran_password.c` | 53 |
+
+- **Static RAM from those files: 0 bytes.** The client's state is a `FaClient` of 584 bytes
+  (measured with the board's compiler), which the program supplies; XMSGGW puts it in PSRAM.
+- XMSGGW's whole image is 1,099,779 bytes of 1,310,720 (83%); HDLCGW's is 1,010,083 (77%).
+
+What this means for the design: the split into libraries in section 3 is for the build switches
+and for programs that use CMake; it is not needed to keep a board's flash small. A board that
+serves files pays only for the server code it calls.
 
 ## 6. Not known yet
 
