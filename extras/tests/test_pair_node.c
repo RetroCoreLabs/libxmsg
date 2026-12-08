@@ -102,6 +102,8 @@ typedef struct TestSession
     unsigned restarts; /* reachability requests from our peer */
     unsigned limit;    /* how many to send */
     uint16_t last_flags1;
+    uint16_t last_src_system; /* the sub-header source of the last datagram received */
+    uint16_t last_src_port;
 } TestSession;
 
 static size_t body_for(unsigned seq, uint8_t *out)
@@ -125,6 +127,8 @@ static void ts_on_datagram(XmsgSession *s, const XmsgDatagram *dg, uint32_t now_
         t->repeats++;
         return;
     }
+    t->last_src_system = dg->sub.src_system;
+    t->last_src_port = dg->sub.src_port;
     if (dg->body_len < 2)
     {
         t->bad_bodies++;
@@ -358,6 +362,49 @@ static void run_traffic(const TestFaults *fa, const TestFaults *fb, const char *
 static void clean_wire_traffic(void)
 {
     run_traffic(NULL, NULL, "clean wire");
+}
+
+/* A letter we send back or forward keeps its first sender's address as the source: SINTRAN 200
+ * returned a letter nobody held with both sub-header addresses 100:057E (nd-lang
+ * docs/measurements/connect-to-remote-lane2-2026-12-08.md, section 6). The ordinary commit
+ * still writes our own system. */
+static void a_forwarded_datagram_keeps_the_source_system_it_was_given(void)
+{
+    uint8_t *body;
+    size_t cap;
+    size_t len;
+    memset(&s_store_a, 0, sizeof s_store_a);
+    memset(&s_store_b, 0, sizeof s_store_b);
+    uint32_t now = bring_up(0, NULL, NULL);
+    session_init(&s_sess_a, &s_a, 102, 0);
+    session_init(&s_sess_b, &s_b, 100, 0);
+    s_sess_b.base.peer_system = 0; /* take a datagram from any system */
+
+    CHECK_EQ(xmsg_node_send_begin(&s_a, &body, &cap), XMSG_OK);
+    len = body_for(0, body);
+    XmsgSubhdr fwd = {0x86, 0x60, 102, s_sess_b.base.local_port, 0x00C8, 0x057E, (uint16_t)len};
+    CHECK_EQ(xmsg_node_send_commit_forward(&s_a, 102, &fwd, len, now, NULL), XMSG_OK);
+    for (uint32_t end = now + 2000; s_sess_b.received < 1 && now < end;)
+    {
+        now++;
+        pump_pair(now);
+    }
+    CHECK_EQ(s_sess_b.received, 1);
+    CHECK_EQ(s_sess_b.last_src_system, 0x00C8);
+    CHECK_EQ(s_sess_b.last_src_port, 0x057E);
+
+    CHECK_EQ(xmsg_node_send_begin(&s_a, &body, &cap), XMSG_OK);
+    len = body_for(1, body);
+    XmsgSubhdr own = {0x96, 0x84, 102, s_sess_b.base.local_port, 0x00C8, 0x057E, (uint16_t)len};
+    CHECK_EQ(xmsg_node_send_commit(&s_a, 102, &own, len, now, NULL), XMSG_OK);
+    for (uint32_t end = now + 2000; s_sess_b.received < 2 && now < end;)
+    {
+        now++;
+        pump_pair(now);
+    }
+    CHECK_EQ(s_sess_b.received, 2);
+    CHECK_EQ(s_sess_b.last_src_system, 100);
+    CHECK_EQ(s_sess_b.bad_bodies, 0);
 }
 
 static void faulty_wire_traffic(void)
@@ -627,6 +674,7 @@ int main(void)
 {
     printf("[pair_node]\n");
     clean_wire_traffic();
+    a_forwarded_datagram_keeps_the_source_system_it_was_given();
     faulty_wire_traffic();
     repeat_is_flagged_and_restart_continues_the_sequence();
     resync_starts_both_counts_again_at_zero();

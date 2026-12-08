@@ -981,9 +981,11 @@ void xmsg_node_send_cancel(XmsgNode *n)
     n->stage_open = false;
 }
 
-/* Put the staged body on the wire at a given Flags1, as one frame or two fragments. */
+/* Put the staged body on the wire at a given Flags1, as one frame or two fragments. The source
+ * system is our own unless keep_source is set (a forwarded or returned letter names its first
+ * sender there: xmsg_node_send_commit_forward). */
 static int commit_at(XmsgNode *n, uint16_t peer_node, const XmsgSubhdr *sub_in, size_t body_len,
-                     uint16_t flags1, uint32_t now_ms)
+                     uint16_t flags1, uint32_t now_ms, bool keep_source)
 {
     XmsgSubhdr sub = *sub_in;
     uint8_t *info;
@@ -991,7 +993,10 @@ static int commit_at(XmsgNode *n, uint16_t peer_node, const XmsgSubhdr *sub_in, 
     size_t written;
     int rc;
 
-    sub.src_system = n->cfg.own_system;
+    if (!keep_source)
+    {
+        sub.src_system = n->cfg.own_system;
+    }
 
     if (body_len <= XMSG_DG_FIRST_FRAG_BODY)
     {
@@ -1063,8 +1068,8 @@ static int commit_at(XmsgNode *n, uint16_t peer_node, const XmsgSubhdr *sub_in, 
     return XMSG_OK;
 }
 
-int xmsg_node_send_commit(XmsgNode *n, uint16_t peer_node, const XmsgSubhdr *sub, size_t body_len,
-                          uint32_t now_ms, uint16_t *flags1_used)
+static int send_commit(XmsgNode *n, uint16_t peer_node, const XmsgSubhdr *sub, size_t body_len,
+                       uint32_t now_ms, uint16_t *flags1_used, bool keep_source)
 {
     uint16_t flags1;
     int rc;
@@ -1088,7 +1093,7 @@ int xmsg_node_send_commit(XmsgNode *n, uint16_t peer_node, const XmsgSubhdr *sub
     {
         return rc;
     }
-    rc = commit_at(n, peer_node, sub, body_len, flags1, now_ms);
+    rc = commit_at(n, peer_node, sub, body_len, flags1, now_ms, keep_source);
     if (rc != XMSG_OK)
     {
         return rc;
@@ -1104,6 +1109,18 @@ int xmsg_node_send_commit(XmsgNode *n, uint16_t peer_node, const XmsgSubhdr *sub
     return XMSG_OK;
 }
 
+int xmsg_node_send_commit(XmsgNode *n, uint16_t peer_node, const XmsgSubhdr *sub, size_t body_len,
+                          uint32_t now_ms, uint16_t *flags1_used)
+{
+    return send_commit(n, peer_node, sub, body_len, now_ms, flags1_used, false);
+}
+
+int xmsg_node_send_commit_forward(XmsgNode *n, uint16_t peer_node, const XmsgSubhdr *sub,
+                                  size_t body_len, uint32_t now_ms, uint16_t *flags1_used)
+{
+    return send_commit(n, peer_node, sub, body_len, now_ms, flags1_used, true);
+}
+
 int xmsg_node_send_repeat(XmsgNode *n, uint16_t peer_node, const XmsgSubhdr *sub, size_t body_len,
                           uint16_t flags1, uint32_t now_ms)
 {
@@ -1116,7 +1133,7 @@ int xmsg_node_send_repeat(XmsgNode *n, uint16_t peer_node, const XmsgSubhdr *sub
     {
         return XMSG_EINVAL;
     }
-    rc = commit_at(n, peer_node, sub, body_len, flags1, now_ms);
+    rc = commit_at(n, peer_node, sub, body_len, flags1, now_ms, false);
     if (rc != XMSG_OK)
     {
         return rc;

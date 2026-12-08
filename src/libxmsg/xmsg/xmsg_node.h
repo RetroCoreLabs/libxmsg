@@ -316,7 +316,8 @@ int xmsg_node_send_begin(XmsgNode *n, uint8_t **body, size_t *cap);
  * @brief Commit the staged body as a datagram to a peer: allocates the Flags1, fragments if
  *        needed, and queues the frame(s) in the window.
  * @param peer_node   The peer.
- * @param sub         Sub-header fields; src_system is filled in by the node.
+ * @param sub         Sub-header fields; src_system is replaced by our own system (to send
+ *                    another system's address, use xmsg_node_send_commit_forward()).
  * @param body_len    Bytes written to the staging buffer; 1..XMSG_DG_MAX_BODY.
  * @param flags1_used Receives the number used (NULL allowed).
  * @return XMSG_OK; XMSG_EAGAIN when the window lacks the one or two slots needed (the staged body
@@ -324,6 +325,20 @@ int xmsg_node_send_begin(XmsgNode *n, uint8_t **body, size_t *cap);
  */
 int xmsg_node_send_commit(XmsgNode *n, uint16_t peer_node, const XmsgSubhdr *sub, size_t body_len,
                           uint32_t now_ms, uint16_t *flags1_used);
+
+/**
+ * @brief Like xmsg_node_send_commit(), but the sub-header's src_system goes on the wire as given
+ *        instead of our own system: for a letter we forward or send back, which keeps the
+ *        address of its first sender.
+ *
+ * MEASURED (nd-lang docs/measurements/connect-to-remote-lane2-2026-12-08.md, section 6, two
+ * linked SINTRANs 100 and 200): a letter for *TADADM reached system 200 where nobody held the
+ * name; 200's XROUT set its byte 1 to 02 and sent it back with frame flags 86, role 60, and BOTH
+ * sub-header addresses the sender's (0064:057E as destination and as source), while the SINTRAN
+ * header's source node stayed 200 (00C8). That header word is still our own node here.
+ */
+int xmsg_node_send_commit_forward(XmsgNode *n, uint16_t peer_node, const XmsgSubhdr *sub,
+                                  size_t body_len, uint32_t now_ms, uint16_t *flags1_used);
 
 /**
  * @brief Like xmsg_node_send_commit() but at a given Flags1: a retransmission of something the
