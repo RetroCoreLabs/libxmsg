@@ -136,6 +136,20 @@ does is unknown. What to do: a test that makes the server's node refuse a frame 
 acknowledgements so `ack_timeout_ms` runs out, and one for the stale data message; and capture
 a real server with a client that stops acknowledging.
 
+## T1 - cosmos_loop timed out once on macOS, over TCP, and is not understood
+
+**Where:** `extras/tests/test_cosmos_loop.c`, the first TCP case (`a_file_is_read_whole(true, NULL)`);
+GitHub build of commit 6c47e5a, job "macOS clang", 9 December 2026.
+
+**What:** the read gave `result = -6` (XMSG_ETIMEDOUT) and 0 bytes, so the link or the first request
+never completed in the time given. The same job passed on the next three pushes (b9d5806, 8453ed0,
+5dd4472) with no change to the code under test, and the test passes on Windows and Linux every run.
+
+**Why it is open:** the cause is not known. The TCP cases advance a made-up clock one step per
+loop while the bytes travel through a real socket, so how late a read arrives on a busy runner
+may matter; that is a GUESS, NOT VALIDATED. What to do: run that case in a loop on macOS (a
+CI job that repeats it 200 times) and log the step at which it stalls.
+
 # libhdlc (moved in from RetroCoreLabs/libhdlc, 2026-11-10)
 
 
