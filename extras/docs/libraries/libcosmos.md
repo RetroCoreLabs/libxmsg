@@ -98,10 +98,9 @@ ports, and call `fa_server_xmsg_offer()` from the node's `on_letter`. See
 
 ## What is not finished
 
-Defects C1 to C3 (client) and S1 to S4 (server) are in [Known defects](../../BUGS.md). In short:
+Defects C1 and C2 (client) and S1 to S4 (server) are in [Known defects](../../BUGS.md). In short:
 the character after the apostrophe in a file name sent to open a file is not fully understood
-(C1), the short-acknowledgement counter past 127 is unchecked against a real server (C2), a write
-whose data source fails leaves the file open on the server (C3). The server's real-machine
+(C1), the short-acknowledgement counter past 127 is unchecked against a real server (C2). The server's real-machine
 measurements are partial, and the board version (XMSGGW) is not built. The client cannot yet
 delete or rename a file, and it refuses to write an empty file (no capture shows how SINTRAN
 writes one).

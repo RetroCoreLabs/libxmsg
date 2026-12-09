@@ -88,11 +88,62 @@ static void enqueue_ack(FaClient *c, uint32_t now_ms)
     enqueue(c, FA_SEND_ACK, c->ack_counter, 0, now_ms);
 }
 
+/* Can the source give both halves of the block about to be written? Asked BEFORE the block's
+ * write request goes out: once a request is sent the server waits for the block's two data
+ * messages, and a source that fails then leaves the file open on the server with its seat taken
+ * (BUGS.md C3). The bytes are read into a scratch buffer and thrown away; the source is asked for
+ * the same range again when the data message is built, which its contract already allows. */
+static bool source_has_block(FaClient *c)
+{
+    uint8_t scratch[FA_DATA_BYTES];
+
+    for (uint32_t half = 0; half < 2u; half++)
+    {
+        uint32_t offset = (c->block * FA_BLOCK_SIZE) + (half * FA_DATA_BYTES);
+        size_t n;
+
+        if (offset >= c->length)
+        {
+            break;
+        }
+        n = c->length - offset;
+        if (n > FA_DATA_BYTES)
+        {
+            n = FA_DATA_BYTES;
+        }
+        if (c->cb.source == NULL || c->cb.source(c->cb.ctx, offset, scratch, n) != n)
+        {
+            XMSG_LOG(XMSG_LOG_COSMOS, XMSG_LOG_ERROR,
+                     "fa client: the source gave less than %u bytes at %u", (unsigned)n,
+                     (unsigned)offset);
+            return false;
+        }
+    }
+    return true;
+}
+
 /* Queue the request of the current step, giving it its counter and sequence now so a resend
  * after XENSE goes out with the same numbers. */
 static void enqueue_request(FaClient *c, uint32_t now_ms)
 {
     uint16_t seq;
+
+    if (c->step == FA_STEP_WRITE && !c->source_failed)
+    {
+        if (!source_has_block(c))
+        {
+            /* Nothing of this block has been announced, so the normal teardown can run: close
+             * the file, release, session finished. The result becomes XMSG_EIO at the end. */
+            c->source_failed = true;
+            c->step = FA_STEP_CLOSE;
+        }
+        else if (c->cancelled)
+        {
+            /* The application cancelled from inside the source. No request is in flight, so
+             * the block is not started: tear down now. */
+            c->step = FA_STEP_CLOSE;
+        }
+    }
 
     c->seq = (uint16_t)(c->seq + 1u);
     seq = c->seq;
@@ -675,7 +726,9 @@ static void client_on_datagram(XmsgSession *s, const XmsgDatagram *dg, uint32_t 
     case FA_TYPE_CLOSE:
         if (c->state == FA_CLIENT_FINISHING)
         {
-            finish_with(c, FA_CLIENT_DONE, (c->sintran_error != 0u) ? FA_CLIENT_EREFUSED : 0,
+            finish_with(c, FA_CLIENT_DONE,
+                        c->source_failed ? XMSG_EIO
+                                         : ((c->sintran_error != 0u) ? FA_CLIENT_EREFUSED : 0),
                         now_ms);
             return;
         }

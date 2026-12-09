@@ -324,8 +324,8 @@ Next is step 5: the sintranx adapter.
 
 - How the real server behaves when two clients read the same file, or a client disappears
   midway; how long it keeps a seat. A board needs a rule for the second.
-- Open client defects that matter here too: C2 (the short-acknowledgement counter past 127) and
-  C3 (a failed write leaves the file open), in `extras/BUGS.md`.
+- An open client defect that matters here too: C2 (the short-acknowledgement counter past 127),
+  in `extras/BUGS.md`.
 - Which SINTRAN errors a board should give for its own failures (card removed, card full).
 
 ## 7. What RetroIO's server says (the retroio session, 2026-12-07)

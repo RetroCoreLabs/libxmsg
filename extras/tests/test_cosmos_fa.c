@@ -262,6 +262,7 @@ typedef struct Sink
     int data_calls;
     uint32_t cancel_at_offset; /* nonzero: fa_client_cancel when the source is asked for it */
     uint32_t fail_at_offset;   /* nonzero: the source gives nothing for that offset */
+    bool source_failed;        /* the source has given nothing (fail_at_offset was reached) */
     int source_calls;
 } Sink;
 
@@ -337,6 +338,7 @@ static size_t sink_source(void *ctx, uint32_t offset, uint8_t *out, size_t n)
     k->source_calls++;
     if (k->fail_at_offset != 0u && offset == k->fail_at_offset)
     {
+        k->source_failed = true;
         return 0;
     }
     if (k->cancel_at_offset != 0u && offset == k->cancel_at_offset && !k->cancelled)
@@ -829,6 +831,7 @@ typedef struct CancelAt
     size_t at_entry;    /* nonzero: inside the entry callback of that file */
     bool at_first_data; /* inside the first data callback */
     uint32_t at_offset; /* nonzero: inside the source call for that file offset (a write) */
+    uint32_t fail_at_offset; /* nonzero: the source gives nothing for that offset (a write) */
 } CancelAt;
 
 static Teardown s_down;
@@ -917,6 +920,7 @@ static void cancel_run(const FaVectorEvent *ev, size_t n, const char *spec, Canc
     s_sink.cancel_at_entry = at.at_entry;
     s_sink.cancel_at_data = at.at_first_data;
     s_sink.cancel_at_offset = at.at_offset;
+    s_sink.fail_at_offset = at.fail_at_offset;
     fa_client_config_default(&cfg);
     if (s_run.asker != NULL)
     {
@@ -937,7 +941,8 @@ static void cancel_run(const FaVectorEvent *ev, size_t n, const char *spec, Canc
             size_t slot = s_server.head;
             const uint8_t *m = s_server.bodies[slot];
             size_t len = s_server.lens[slot];
-            if (!off_script && c_idx < n && s_sink.cancelled && !same_kind(m, len, ev[c_idx].hex))
+            if (!off_script && c_idx < n && (s_sink.cancelled || s_sink.source_failed) &&
+                !same_kind(m, len, ev[c_idx].hex))
             {
                 off_script = true;
             }
@@ -958,7 +963,8 @@ static void cancel_run(const FaVectorEvent *ev, size_t n, const char *spec, Canc
             int len;
             if (ev[s_idx].who == 'C')
             {
-                if (s_idx >= c_idx || (s_sink.cancelled && is_client_request(&ev[s_idx])))
+                if (s_idx >= c_idx || ((s_sink.cancelled || s_sink.source_failed) &&
+                                        is_client_request(&ev[s_idx])))
                 {
                     break; /* not come yet, or a request the cancelled client will not send */
                 }
@@ -1239,7 +1245,7 @@ static void other_read_refusal_still_fails(void)
 static void cancelled_listing_gives_the_seat_back(void)
 {
     s_run = (Run){true, "SYS", "BAK04", 0, true, false};
-    cancel_run(k_fa_list_events, N_LIST, "", (CancelAt){false, 3, false, 0});
+    cancel_run(k_fa_list_events, N_LIST, "", (CancelAt){false, 3, false, 0, 0});
     s_run = (Run){false, NULL, NULL, 0, false, false};
 
     CHECK(s_sink.cancelled);
@@ -1255,7 +1261,7 @@ static void cancelled_listing_gives_the_seat_back(void)
 
 static void cancelled_read_closes_the_file(void)
 {
-    cancel_run(k_fa_read_events, N_READ, "PATCH-FILE:OUT", (CancelAt){false, 0, true, 0});
+    cancel_run(k_fa_read_events, N_READ, "PATCH-FILE:OUT", (CancelAt){false, 0, true, 0, 0});
 
     CHECK(s_sink.cancelled);
     CHECK_EQ(s_sink.done_calls, 1);
@@ -1275,7 +1281,7 @@ static void cancelled_before_the_confirm(void)
 {
     /* The captured confirm still comes (the letter is what the capture has); then only
      * session finished goes out. */
-    cancel_run(k_fa_read_events, N_READ, "PATCH-FILE:OUT", (CancelAt){true, 0, false, 0});
+    cancel_run(k_fa_read_events, N_READ, "PATCH-FILE:OUT", (CancelAt){true, 0, false, 0, 0});
 
     CHECK_EQ(s_sink.done_calls, 1);
     CHECK_EQ(s_sink.result, XMSG_ECANCELED);
@@ -1361,12 +1367,13 @@ static void write_replays_the_capture(void)
 
 static void cancelled_write_closes_the_file(void)
 {
-    /* Inside the second half of block 1: that block is finished, then close and release, with
-     * no set end of file. */
+    /* Inside the source call for the second half of block 1, which the client makes before it
+     * sends block 1's request: block 1 is not started, then close and release, with no set end
+     * of file. */
     write_file_load();
     s_run = (Run){false, NULL, NULL, 0, false, true};
     cancel_run(k_fa_write_events, N_WRITE, "WRTEST1:OUT",
-               (CancelAt){false, 0, false, FA_BLOCK_SIZE + FA_DATA_BYTES});
+               (CancelAt){false, 0, false, FA_BLOCK_SIZE + FA_DATA_BYTES, 0});
     s_run = (Run){false, NULL, NULL, 0, false, false};
 
     CHECK(s_sink.cancelled);
@@ -1382,44 +1389,24 @@ static void cancelled_write_closes_the_file(void)
 
 static void write_source_that_fails(void)
 {
-    FaClientConfig cfg;
-    uint32_t now = bring_up();
-    uint32_t until = now + 60000u;
-    size_t s_idx = 0;
-    uint8_t body[FA_DATA_MESSAGE_SIZE];
-
+    /* The source gives nothing for the second half of block 1. The client asks for both halves
+     * of a block BEFORE it sends the block's request, so block 1 is never announced: block 0
+     * is finished, then close and release (no set end of file), session finished, and `done`
+     * says XMSG_EIO. Before the fix the request had gone out, the client stopped at once and
+     * the file stayed open on the server with its seat taken (BUGS.md C3). */
     write_file_load();
-    s_sink.fail_at_offset = FA_DATA_BYTES; /* the second half of block 0 */
     s_run = (Run){false, NULL, NULL, 0, false, true};
-    fa_client_config_default(&cfg);
-    client_start(&cfg, "WRTEST1:OUT", now);
+    cancel_run(k_fa_write_events, N_WRITE, "WRTEST1:OUT",
+               (CancelAt){false, 0, false, 0, FA_BLOCK_SIZE + FA_DATA_BYTES});
     s_run = (Run){false, NULL, NULL, 0, false, false};
-    /* The captured server answers the first steps; the client stops at the bad half. */
-    while (now < until && s_sink.done_calls == 0)
-    {
-        now++;
-        pump(now);
-        s_server.head = (s_server.head + s_server.count) % MAX_SEEN;
-        s_server.count = 0;
-        while (s_idx < 13u)
-        {
-            int len;
-            if (k_fa_write_events[s_idx].who == 'C')
-            {
-                s_idx++;
-                continue;
-            }
-            len = test_hex_to_bytes(k_fa_write_events[s_idx].hex, body, sizeof body);
-            if (server_send(body, (size_t)len, now) != XMSG_OK)
-            {
-                break;
-            }
-            s_idx++;
-        }
-    }
+
     CHECK_EQ(s_sink.done_calls, 1);
     CHECK_EQ(s_sink.result, XMSG_EIO);
-    CHECK_EQ(fa_client_state(&s_client), FA_CLIENT_FAILED);
+    CHECK_EQ(s_down.op_count, 2);
+    CHECK_EQ(s_down.ops[0], FA_OP_CLOSE);
+    CHECK_EQ(s_down.ops[1], FA_OP_RELEASE);
+    CHECK_EQ(s_down.finished, 1);
+    CHECK_EQ(fa_client_state(&s_client), FA_CLIENT_DONE);
     CHECK(!s_client.base.attached);
 }
 

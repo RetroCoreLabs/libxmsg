@@ -1,7 +1,7 @@
 # Plan: fix the open defects
 
-**Next:** C3 (write fails, file stays open) and the two S4 tests. Both can be done and proven
-here, with no machine and no other session.
+**Next:** the two S4 resend tests, then the S4 repeated-request handling. Both can be done and
+proven here, with no machine and no other session.
 
 Every defect is described in [BUGS.md](BUGS.md). This file holds only the work that fixes them,
 and an item is deleted when its defect is gone from BUGS.md.
@@ -10,7 +10,6 @@ and an item is deleted when its defect is gone from BUGS.md.
 
 | Defect | Fix | Proof |
 |---|---|---|
-| C3: a write whose `source` fails leaves the file open | Ask `source` for both 1024-byte halves of a block before the block's write request goes out, so a failure is found while nothing is announced and the normal teardown (close, release, session finished) runs. | A loop test where `source` fails on the second half of a block: the server ends with no file open and its seat free. Must fail before the fix. |
 | S4: resend paths never run | Write the two tests BUGS.md names: the client node restarts its count (a reachability request) while a reply is in flight; a frame is refused with XENSE. | The connector's resend counters move from 0, and the transfer still ends with the right bytes. |
 | S4: a request repeated while the server waits for a write's two data messages, or while a slow job is out, is dropped | Decide what a repeat means in those two states and handle it, once the tests above show the real behaviour. | A loop test per state. |
 | B1: strategy 7 table bit order | Nothing to code until the order is known (see 2). | |

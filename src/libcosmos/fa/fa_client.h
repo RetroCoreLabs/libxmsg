@@ -191,6 +191,8 @@ typedef struct FaClient
     bool create;                            /**< writing: create (quoted name), not overwrite */
     bool cancelled;                         /**< fa_client_cancel: tearing down, no more
                                                 callbacks but `done` */
+    bool source_failed;                     /**< writing: the source gave no block; closing the file,
+                                                `done` gets XMSG_EIO */
     uint8_t walk_block[FA_WALK_BLOCK_SIZE]; /**< the name block every walk request carries */
     uint16_t user_index;                    /**< from the last entry; 0 before the first */
     uint16_t cursor;                        /**< FFFF first, then last object index + 1 */
@@ -272,8 +274,10 @@ typedef enum FaWriteMode
  * A caller that does not know whether the file exists can create, and overwrite on error 62.
  * `done` comes with 0 when the server has the whole file, with
  * FA_CLIENT_EREFUSED and the SINTRAN error when it refused a step (the file is then closed and
- * the seat given back), or with XMSG_EIO when `source` did not give the bytes (the file is
- * then left open on the server: BUGS.md C3).
+ * the seat given back), or with XMSG_EIO when `source` did not give the bytes. The client asks
+ * the source for both halves of a block before it sends the block's request, so a failure
+ * is found while nothing is announced: the file is closed and the seat given back as for a
+ * refusal, and the bytes of the blocks before it stay on the server.
  * @param length The file's length in bytes, at least 1 (no capture shows how an empty file is
  *               written, so 0 is refused rather than guessed).
  * The other arguments are as fa_client_read(); `spec` is "NAME:TYPE" in remote_user's

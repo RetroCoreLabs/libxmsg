@@ -116,7 +116,7 @@ then libhdlc**. libxmsg_tcp is optional and only moves bytes for libxmsg.
 |---|---|---|---|---|
 | libhdlc | [src/libhdlc](src/libhdlc/README.md) | `hdlc::hdlc` | frames on a line; the ESP32-S2 line driver | in use; one Pico limitation (L-PICO) |
 | libxmsg | [src/libxmsg](src/libxmsg/README.md) | `xmsg::xmsg` | link, messages, names, terminal sessions, console | in use; one terminal input gap (B1) |
-| libcosmos | [src/libcosmos](src/libcosmos/README.md) | `cosmos::client`, `cosmos::server`, `cosmos::server_xmsg` (`cosmos::cosmos`: all) | files on a SINTRAN machine | client in use, defects C1 to C3; server new, matches five captures, serves our own client, and a real SINTRAN (D100) has listed, read and written files on it (S1 to S4 open) |
+| libcosmos | [src/libcosmos](src/libcosmos/README.md) | `cosmos::client`, `cosmos::server`, `cosmos::server_xmsg` (`cosmos::cosmos`: all) | files on a SINTRAN machine | client in use, defects C1 and C2; server new, matches five captures, serves our own client, and a real SINTRAN (D100) has listed, read and written files on it (S1 to S4 open) |
 | libxmsg_tcp | [src/libxmsg_tcp](src/libxmsg_tcp/README.md) | `xmsg::tcp` | HDLC over TCP for PC programs | new; not yet tried against nd100x |
 
 Every folder has its own README: [src](src/README.md), [examples](examples/README.md) and
@@ -201,7 +201,6 @@ Each has an entry in [extras/BUGS.md](extras/BUGS.md) with what is known and wha
 - **C1:** the character after the apostrophe in a file name sent to open a file for reading is
   not understood.
 - **C2:** the short-acknowledgement counter past 127 has not been checked against a real server.
-- **C3:** a write whose data source fails leaves the file open on the server.
 - **L-PICO:** libhdlc's locked ring buffer (`ring_buffer`) has no lock on the Raspberry Pi Pico.
   A Pico build that includes `ring_buffer.h` stops with an error; the Pico uses the lock-free
   `spsc_ring` (one writer, one reader), and the rest of the library builds.
