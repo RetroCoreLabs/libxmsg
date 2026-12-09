@@ -525,6 +525,77 @@ static void a_refused_frame_is_sent_again(void)
     take_down();
 }
 
+/* An idle port: attached, nothing out and nothing queued. */
+static FaServerXmsgPort *port_that_is_idle(void)
+{
+    unsigned i;
+
+    for (i = 0; i < MAX_PORTS; i++)
+    {
+        if (s_ports[i].base.attached && !s_ports[i].inflight && s_ports[i].q_count == 0u &&
+            s_srv.server.cfg.seats[s_ports[i].seat].used)
+        {
+            return &s_ports[i];
+        }
+    }
+    return NULL;
+}
+
+/* A data message that belongs to a request the seat has moved past is dropped, not sent: its
+ * bytes come from the seat's block, which now holds other bytes (BUGS.md S4: this path had never
+ * run). The natural cause is an answer repeated for a repeated request, which the loop here does
+ * not produce, so the stale message is put in the port's queue by the test and the port is
+ * asked to send. Nothing may go out, the drop must be counted, and the read must go on. */
+static void a_stale_data_message_is_dropped_not_sent(void)
+{
+    FaServerXmsgPort *p = NULL;
+    FaServerXmsgItem *it;
+    const FaServerSeat *st;
+    uint32_t frames_before;
+    uint32_t stale_before;
+
+    bring_up(false, NULL);
+    pattern(s_content, 9000u, 24u);
+    CHECK(store_add("STALE:DATA", s_content, 9000u) >= 0);
+    client_init(0, 2);
+    read_one(0, "STALE:DATA");
+    while ((s_srv.stats.frames_out < 4u || (p = port_that_is_idle()) == NULL) &&
+           s_sink[0].done_calls == 0 && s_now < 20000u)
+    {
+        p = NULL;
+        step();
+    }
+    CHECK(p != NULL);
+    CHECK(s_sink[0].done_calls == 0);
+    if (p == NULL)
+    {
+        take_down();
+        return;
+    }
+    st = &s_srv.server.cfg.seats[p->seat];
+    it = &p->queue[(p->q_head + p->q_count) % FA_SERVER_XMSG_QUEUE];
+    memset(it, 0, sizeof *it);
+    it->len = 8u;
+    it->half = 1u;
+    it->for_op = st->op;
+    it->for_seq = st->seq;
+    it->for_counter = (uint8_t)(st->req_counter + 1u); /* a request the seat is not on */
+    p->q_count++;
+    frames_before = s_srv.stats.frames_out;
+    stale_before = s_srv.stats.stale_dropped;
+    CHECK_EQ(p->base.ops->poll_tx(&p->base, s_now), 0);
+    CHECK_EQ(s_srv.stats.stale_dropped, stale_before + 1u);
+    CHECK_EQ(s_srv.stats.frames_out, frames_before); /* nothing went out */
+    CHECK_EQ(p->q_count, 0u);
+    run_until_done(1, 60000u);
+    CHECK_EQ(s_sink[0].done_calls, 1);
+    CHECK_EQ(s_sink[0].result, 0);
+    CHECK_EQ(s_sink[0].got, 9000u);
+    CHECK(memcmp(s_sink[0].file, s_content, 9000u) == 0);
+    check_all_free();
+    take_down();
+}
+
 /* Written with create, then read back: the same bytes and the length set at the end. */
 static void a_file_written_reads_back(bool tcp, const TestFaults *faults)
 {
@@ -808,6 +879,7 @@ int main(void)
     a_peer_restart_mid_transfer_is_survived();
     a_late_acknowledgement_makes_the_server_send_again();
     a_refused_frame_is_sent_again();
+    a_stale_data_message_is_dropped_not_sent();
     a_file_is_read_whole(false, &lossy);
     a_file_written_reads_back(false, &lossy);
 

@@ -1,7 +1,7 @@
 # Plan: fix the open defects
 
-**Next:** the S4 resend test that is left (stale data), and the give-up after
-three XENSE refusals,
+**Next:** the give-up after three XENSE refusals and a real repeated request for
+the stale data path,
 then the S4 repeated-request handling. All can be done and proven here, with no machine and no
 other session.
 
@@ -12,7 +12,7 @@ and an item is deleted when its defect is gone from BUGS.md.
 
 | Defect | Fix | Proof |
 |---|---|---|
-| S4: the stale data message path never runs; the give-up after repeated XENSE is untested | The restart path now has a test. A count reset from either node gives the restart path and no XENSE, so find a way to put the receiver's count behind the sender's without a restart; then the stale message. | The connector's resend counters move from 0, and the transfer still ends with the right bytes. |
+| S4: the give-up after repeated XENSE is untested; the stale data path runs only with a message put in by the test | The restart path now has a test. A count reset from either node gives the restart path and no XENSE, so find a way to put the receiver's count behind the sender's without a restart; then the stale message. | The connector's resend counters move from 0, and the transfer still ends with the right bytes. |
 | S4: a request repeated while the server waits for a write's two data messages, or while a slow job is out, is dropped | Decide what a repeat means in those two states and handle it, once the tests above show the real behaviour. | A loop test per state. |
 | T1: cosmos_loop timed out once on macOS over TCP | Add a CI job that repeats the first TCP case many times on macOS and logs the step where it stalls; then fix the cause. | The repeated job passes every time. |
 | C2 and S2: counter past 127 | retroio reports D100's server counts 7E 7F 00 01, but has no raw capture (only its decoded text; the live logs were not kept). Needs a fresh capture: a long listing on a private D100 copy (7 acks per 4 entries step, so a long listing wraps), read frame by frame. If it shows the wrap at 0x7F, change the server counter with a test first; the client's counter stays open until a real client's acks past 127 are seen. | The capture's frames, read in order. |

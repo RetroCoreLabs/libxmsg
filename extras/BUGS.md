@@ -176,7 +176,11 @@ fails. **The XENSE path has a test since 9 December 2026**
 refusal to the port the way the node does (as test_tad_asker.c does for the asker); the frame goes
 again and the file comes whole, and it fails with that branch broken. Not covered: a real XENSE
 datagram arriving through the node, and the give-up after `FA_SERVER_XMSG_XENSE_TRIES` refusals.
-**The stale data message has no test.** In design step 3 (8 December 2026) frames were lost and doubled on the
+**The stale data message has a test since 9 December 2026**
+(`a_stale_data_message_is_dropped_not_sent`): the loop does not produce the natural cause (an
+answer repeated for a repeated request), so the test puts a message for a request the seat is
+not on into an idle port's queue and asks the port to send; it is dropped, counted and nothing
+goes out, and the test fails with the check broken. The natural cause is still untried. In design step 3 (8 December 2026) frames were lost and doubled on the
 in-memory pair both ways, but the link layer (LAPB) put every one back by itself, and the
 connector's counters stayed at 0 in every run. A count reset from either node gave the
 restart path and no XENSE, so XENSE needs another way to be provoked.
