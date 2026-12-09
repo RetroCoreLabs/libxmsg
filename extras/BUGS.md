@@ -272,6 +272,15 @@ nor did 1,800 runs under 12 parallel loops. The test now prints a `CLIENT n TIME
 links' counts (frames, retransmissions, T1 timeouts, REJ, duplicates); it has compiled and passed but has
 not yet printed on a real failure. Next: read that line from the next macOS failure.
 
+**Read from the macOS log (job of c48889e, 9 December 2026):** `CLIENT 0 TIMED OUT at 10403 ms (tcp)`:
+both links DISCONNECTED, client 12 and server 11 T1 timeouts, 18 and 20 retransmissions, 4 duplicates on
+the server. That is the link giving up (N2 used up) in simulated time, in the socket variant only. The
+test clock moves 1 ms a step; real socket delivery is not tied to it, so on a slow runner bytes written
+in one step may not be readable for many steps and T1 (50 ms) runs out. Change made: before each step
+the socket variant now waits (real time, at most 2 s) until every byte written has been read, the
+same "delivered before the next step" rule the in-memory pair has. Windows passes as before (200 repeats).
+NOT yet shown to cure macOS: it stays open until the macOS repeat job passes.
+
 **Why it is open:** the cause is not known. The TCP cases advance a made-up clock one step per
 loop while the bytes travel through a real socket, so how late a read arrives on a busy runner
 may matter; that is a GUESS, NOT VALIDATED. The macOS job now repeats the whole

@@ -65,6 +65,10 @@ static TestPair s_pair;
 static TestPairPort s_pport[2];
 static TestTcpPair s_tcpp;
 static TestTcpPort s_tport[2];
+/* Bytes each side has written to its socket and bytes the other side has read: the socket
+ * variant waits until they are equal before the clock moves on (see step()). */
+static unsigned long s_tcp_sent[2];
+static unsigned long s_tcp_got[2];
 
 static FaServerXmsg s_srv;
 static FaServerSeat s_seats[MAX_SEATS];
@@ -89,6 +93,41 @@ static void on_letter(void *ctx, const XmsgDatagram *dg, uint32_t now_ms)
     CHECK_EQ(fa_server_xmsg_offer(&s_srv, dg, now_ms), 1);
 }
 
+/* What goes over the socket, counted. */
+static int tcp_counted_write(void *ctx, const uint8_t *bytes, size_t len)
+{
+    TestTcpPort *tp = (TestTcpPort *)ctx;
+    int side = (tp == &s_tport[0]) ? 0 : 1;
+    int r = test_tcp_write(tp->sock, bytes, len);
+    if (r > 0)
+    {
+        s_tcp_sent[side] += (unsigned long)r;
+    }
+    return r;
+}
+
+static void feed(XmsgNode *n, int side);
+
+/* The in-memory pair hands every byte over at once; real sockets do not, and on a slow machine
+ * (macOS CI) the other side's bytes can still be on their way when the simulated clock, 1 ms a
+ * step, has run on far enough for the link timers (T1 50 ms, N2) to give the link up. So before
+ * each step wait (real time, at most 2 s) until everything written has been read: the same
+ * "delivered before the next step" rule as the pair. */
+static void tcp_deliver_all(void)
+{
+    int side;
+    for (side = 0; side < 2; side++)
+    {
+        unsigned waits = 0;
+        while (s_tcp_got[side] < s_tcp_sent[1 - side] && waits < 2000u)
+        {
+            (void)test_tcp_wait_readable(s_tcpp.sock[side], 1);
+            feed(side == 0 ? &s_a : &s_b, side);
+            waits++;
+        }
+    }
+}
+
 static void feed(XmsgNode *n, int side)
 {
     uint8_t chunk[512];
@@ -99,6 +138,7 @@ static void feed(XmsgNode *n, int side)
         int r;
         while ((r = test_tcp_read(s_tcpp.sock[side], chunk, sizeof chunk)) > 0)
         {
+            s_tcp_got[side] += (unsigned long)r;
             (void)xmsg_node_feed(n, chunk, (size_t)r, s_now);
         }
         return;
@@ -131,10 +171,13 @@ static void release_held(void)
 
 static void step(void)
 {
+    if (s_tcp)
+    {
+        tcp_deliver_all();
+    }
     s_now++;
     if (s_tcp)
     {
-        (void)test_tcp_wait_readable(s_tcpp.sock[1], 0);
     }
     xmsg_node_tick(&s_a, s_now);
     xmsg_node_tick(&s_b, s_now);
@@ -166,6 +209,10 @@ static void bring_up(bool tcp, const TestFaults *faults)
         CHECK_EQ(test_tcp_pair_open(&s_tcpp), 0);
         test_tcp_transport(s_tcpp.sock[0], &s_tport[0], &ta);
         test_tcp_transport(s_tcpp.sock[1], &s_tport[1], &tb);
+        ta.write = tcp_counted_write;
+        tb.write = tcp_counted_write;
+        memset(s_tcp_sent, 0, sizeof s_tcp_sent);
+        memset(s_tcp_got, 0, sizeof s_tcp_got);
     }
     else
     {
