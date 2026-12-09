@@ -152,6 +152,18 @@ frames are the same: our next request goes out, the machine acknowledges it (its
 and no reply ever follows; after 120 s the client gives up. The machine's console log shows nothing
 at that moment. An earlier listing of the real D100 gave all 255 entries.
 
+**Second measurement, same day, fresh private copy, 10 listings, raw traces:** 9 of 10 listed all 255 files
+(the request counters ran 00 01 02 ... with no break, 260 requests, wrapping at 7F, so ndinsight's
+request-number idea does not fit these runs). Two failed: run 1 (the connect letter got no answer in
+30 s) and run 8 (stopped after 19 entries). Run 8 read frame by frame: our counters ran 00 to 15 with no
+gap; the server's reply to request 0x15 reached us; we sent our datagram ack and short ack; the server
+then sent the SAME frame again four times (the same link sequence number, so it had not seen our
+acknowledgement), then sent SABM four times, i.e. the LINK broke, not the file-server conversation. Both
+failing runs were the first run after the machine booted or after the count file was deleted; the
+success rate when the count file was kept was 2 of 3. Not yet shown: whether our frames to the machine
+were lost on the way in (retroio reports the emulated HDLC card dropped whole frames, fixed in RetroCore
+commit 266724cf; whether the RetroCore.exe in the D100 folder has that fix is NOT checked).
+
 **Report from retroio (NOT checked here), 9 December 2026:** they have not seen an acked-but-unanswered FA
 request and have no capture of one. Their client never repeats a request the server acked and did not
 answer, so nobody has tried whether the real server answers a repeat. They did see: D100 ending a walk
