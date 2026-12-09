@@ -216,6 +216,12 @@ GitHub build of commit 6c47e5a, job "macOS clang", 9 December 2026.
 never completed in the time given. The same job passed on the next three pushes (b9d5806, 8453ed0,
 5dd4472) with no change to the code under test, and the test passes on Windows and Linux every run.
 
+**Again on 9 December 2026:** the job "macOS clang" of commit 7240962 (a documentation-only change)
+failed the same way: `cosmos_loop` result -6, `session_ends` 0, a seat and a port left in use. That is
+2 failures in about 8 macOS runs of this test; Windows and Linux have never failed. The repeat step
+was skipped on that run because the plain Test step had failed first; it now runs with `if: always()`,
+and a timeout prints a `STALL` line with both nodes' state and the server's counts.
+
 **Why it is open:** the cause is not known. The TCP cases advance a made-up clock one step per
 loop while the bytes travel through a real socket, so how late a read arrives on a busy runner
 may matter; that is a GUESS, NOT VALIDATED. The macOS job now repeats the whole

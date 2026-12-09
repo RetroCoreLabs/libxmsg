@@ -315,6 +315,18 @@ static void run_until_done(unsigned clients, uint32_t limit)
             all = all && s_sink[i].done_calls != 0;
         }
     } while (!all && s_now < end);
+    if (!all)
+    {
+        /* BUGS.md T1: say where the run stopped, so a timeout on a CI runner leaves a trace. */
+        printf("  STALL after %u ms (%s): clients ready %d, server ready %d; datagrams in %u "
+               "(clients), "
+               "%u (server); acks in %u, %u; server frames out %u, letters %u, resends %u\n",
+               (unsigned)s_now, s_tcp ? "tcp" : "memory", (int)xmsg_node_is_ready(&s_a),
+               (int)xmsg_node_is_ready(&s_b), (unsigned)s_a.stats.datagrams_in,
+               (unsigned)s_b.stats.datagrams_in, (unsigned)s_a.stats.acks_received,
+               (unsigned)s_b.stats.acks_received, (unsigned)s_srv.stats.frames_out,
+               (unsigned)s_srv.server.stats.letters, (unsigned)s_srv.stats.resends);
+    }
     /* A little longer: the server's close is acknowledged and its port detached. */
     for (i = 0; i < 300u; i++)
     {
