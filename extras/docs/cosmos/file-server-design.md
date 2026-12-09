@@ -384,6 +384,14 @@ minus entry[+0x74D], so at most what fits in that buffer. NOT read yet: what the
 a request asks for more, and anything about "more than two frames" (the XMSG layer below may split
 messages; that program does not show it). No limit is to be coded from this.
 
+More from ndinsight on Q5 (their words, NOT checked here): after the coder routine at 0x29C0 the
+server reads a done-count and a status. Status 0: the whole 3700-byte buffer went, the busy flag is
+cleared and the offset reset to 0. Status 8: part went, the offset is kept and the next step carries
+on from it, so data larger than one message is spread over several steps and is neither refused nor
+cut short. Status 9 and any other status are not understood yet, and they have not read what starts
+the next step (the client's next request, or the server's own loop). "More than two frames" is still
+unanswered.
+
 Where the steps stand (9 December 2026): steps 1 to 4 are done. Step 5: sintranx's adapter in
 ndmonlib exists and runs on libxmsg (their report, not checked here); the capture of a real
 SINTRAN file server for what the five captures do not show is still to do (BUGS.md S3), and
