@@ -171,6 +171,12 @@ in read order per direction, not by time, so I cannot say each RR followed its r
 four RR and then the SABM from the machine mean the machine did not act on our RR frames; why (lost in
 its card, or ignored) is not known.
 
+**Report from retroio, second (NOT checked here):** on their own copy, with milliseconds in their log, a
+stall like run 8 was OUR side going quiet: their process logged nothing for 8.4 s, then read the machine's
+four repeats of one I-frame and its SABMs inside 2 ms and answered each at once (too late). The copy was
+heavily loaded at the time. They did not find why their process paused. My run 8 trace had no times, so I
+cannot say whether mine paused too (the trace now carries milliseconds; the next stall can be read).
+
 **Report from retroio (NOT checked here), 9 December 2026:** they have not seen an acked-but-unanswered FA
 request and have no capture of one. Their client never repeats a request the server acked and did not
 answer, so nobody has tried whether the real server answers a repeat. They did see: D100 ending a walk

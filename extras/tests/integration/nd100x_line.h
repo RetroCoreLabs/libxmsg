@@ -167,10 +167,11 @@ static int store_save_seed(void *ctx, uint16_t seed)
 }
 
 /* ND100X_TRACE_FILE=path: every byte that goes to the line or comes from it, one line per chunk,
- * "TX <hex>" or "RX <hex>", in the order they happened. For reading a real machine's frames
+ * "TX <ms> <hex>" or "RX <ms> <hex>" (ms since the first byte), in the order they were read or written. For reading a real machine's frames
  * one by one afterwards (the raw HDLC byte stream, flags and stuffing included). Off when unset. */
 static FILE *s_trace;
 static bool s_trace_tried;
+static uint32_t s_trace_t0;
 
 static inline void line_trace(const char *dir, const uint8_t *b, size_t n)
 {
@@ -180,13 +181,14 @@ static inline void line_trace(const char *dir, const uint8_t *b, size_t n)
     {
         const char *path = getenv("ND100X_TRACE_FILE");
         s_trace_tried = true;
+        s_trace_t0 = test_now_ms();
         s_trace = (path != NULL) ? fopen(path, "w") : NULL;
     }
     if (s_trace == NULL || n == 0u)
     {
         return;
     }
-    fprintf(s_trace, "%s ", dir);
+    fprintf(s_trace, "%s %u ", dir, (unsigned)(test_now_ms() - s_trace_t0));
     for (i = 0; i < n; i++)
     {
         fprintf(s_trace, "%02X", b[i]);
