@@ -71,6 +71,13 @@ reaches 0x80. The captures stop at 0x21. libcosmos counts on as an 8-bit number 
 `FaClientConversation.NextAckCounter` does), so 0x80 and up go out with bit 7 set and the count
 wraps from 0xFF to 0x00.
 
+**Measured 9 December 2026** (a raw trace of a listing on a private copy of D100, 226 short acks
+of the real server read in order): the real server's count goes `... 7D 7E 7F 00 01 02 ...`, wrapping at
+0x7F with bit 7 never set. Our server now does the same (test
+`the_short_ack_counter_wraps_at_7f`; it failed first). Our CLIENT counted `7F 80 81 ... E1` over 225
+acks in the same run and the real server answered normally, so it tolerates bit 7 set; what a real
+CLIENT sends past 127 is still not seen, so the client's counter stays as it is.
+
 **Report from retroio (NOT checked here):** RetroIO changed its client and server to count
 7E 7F 00 01 (bit 7 never set) because D100's own server did so in a live listing on 1 December
 2026 (their BUGS.md line 121). That is D100's SERVER counter; what a real CLIENT sends past 127
@@ -98,21 +105,6 @@ choice); with every seat taken it only logs and sends nothing (its known gap); D
 **Why it is open:** no capture of a server with many conversations behind it or with every seat
 taken. What to do: on nd100x, open more file-access conversations to one SINTRAN than it has
 seats, and capture the answers and the numbers.
-
-## S2 - the server's short-ack count past 127 is not verified
-
-**Where:** `src/libcosmos/fa/fa_server.c`, `send_ack()`.
-
-**What:** the same question as C2 from the server's side: the count of short acks goes up by
-one per message received and is sent as an 8-bit number, so past 0x7F it has bit 7 set. The
-captures stop at 0x36 (the listing).
-
-**Report from retroio (NOT checked here):** D100's own server went 7E 7F 00 01 in a live listing
-on 1 December 2026, which would make our 8-bit count wrong past 0x7F (see C2). Not changed until
-the raw capture is read.
-
-**Why it is open:** as C2. What to do: capture a real server answering a transfer of more than
-about 40 blocks.
 
 ## S3 - requests the captures do not show are acknowledged and never answered
 

@@ -81,7 +81,9 @@ static void send_ack(FaServer *s, FaServerSeat *seat, uint8_t *keep)
     FaEnvelope e;
     uint8_t ack[FA_ENVELOPE_SIZE];
 
-    seat->ack_count = (uint8_t)(seat->ack_count + 1u);
+    /* 7E 7F 00 01: the real server's count wraps at 0x7F, bit 7 never set (raw trace of 226 acks,
+     * 9 December 2026; BUGS.md S2). */
+    seat->ack_count = (uint8_t)((seat->ack_count + 1u) & 0x7Fu);
     e.type = FA_TYPE_SHORT_ACK;
     e.conversation = seat->client_word;
     e.counter = seat->ack_count;

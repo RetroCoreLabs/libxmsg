@@ -195,6 +195,7 @@ int main(void)
         }
         if (r > 0)
         {
+            line_trace("RX", chunk, (size_t)r);
             xmsg_node_feed(&node, chunk, (size_t)r, now);
         }
         xmsg_node_tick(&node, now);
@@ -222,6 +223,7 @@ int main(void)
         int r = test_tcp_read(s_sock, chunk, sizeof chunk);
         if (r > 0)
         {
+            line_trace("RX", chunk, (size_t)r);
             xmsg_node_feed(&node, chunk, (size_t)r, now);
         }
         xmsg_node_tick(&node, now);

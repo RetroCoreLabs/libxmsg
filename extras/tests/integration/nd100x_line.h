@@ -166,10 +166,61 @@ static int store_save_seed(void *ctx, uint16_t seed)
     return store_write(st);
 }
 
+/* ND100X_TRACE_FILE=path: every byte that goes to the line or comes from it, one line per chunk,
+ * "TX <hex>" or "RX <hex>", in the order they happened. For reading a real machine's frames
+ * one by one afterwards (the raw HDLC byte stream, flags and stuffing included). Off when unset. */
+static FILE *s_trace;
+static bool s_trace_tried;
+
+static inline void line_trace(const char *dir, const uint8_t *b, size_t n)
+{
+    size_t i;
+
+    if (!s_trace_tried)
+    {
+        const char *path = getenv("ND100X_TRACE_FILE");
+        s_trace_tried = true;
+        s_trace = (path != NULL) ? fopen(path, "w") : NULL;
+    }
+    if (s_trace == NULL || n == 0u)
+    {
+        return;
+    }
+    fprintf(s_trace, "%s ", dir);
+    for (i = 0; i < n; i++)
+    {
+        fprintf(s_trace, "%02X", b[i]);
+    }
+    fputc('\n', s_trace);
+    fflush(s_trace);
+}
+
+/* ND100X_WRITE_DELAY_MS=n: wait n ms before every write to the line, so that a request does not
+ * follow our short ack at once (to see whether a real machine's silence depends on that). */
+static inline void line_delay(void)
+{
+    static int ms = -1;
+
+    if (ms < 0)
+    {
+        const char *v = getenv("ND100X_WRITE_DELAY_MS");
+        ms = (v != NULL) ? atoi(v) : 0;
+    }
+    if (ms > 0)
+    {
+        test_sleep_ms(ms);
+    }
+}
+
 static int line_write(void *ctx, const uint8_t *b, size_t n)
 {
     (void)ctx;
+    line_delay();
     int r = test_tcp_write(s_sock, b, n);
+    if (r > 0)
+    {
+        line_trace("TX", b, (size_t)r);
+    }
     return (r < 0) ? XMSG_ESTATE : r;
 }
 

@@ -814,6 +814,37 @@ static void a_repeated_request_while_the_job_is_out_gets_the_ack_again(void)
     s_pending = false;
 }
 
+/* The real server's short-ack counter wraps at 0x7F: 7E 7F 00 01 (a raw trace of a D102-style
+ * server on a private copy of D100, 226 acks read in order, 9 December 2026; the real D100's own
+ * trace had bit 7 clear on every one). Ours counted as a whole byte (7F 80 81). The seat's count
+ * is set near the top, then three requests are answered: the acks must read 7F 00 01. */
+static void the_short_ack_counter_wraps_at_7f(void)
+{
+    const Sent *m;
+    uint8_t seen[3];
+    unsigned got = 0;
+
+    server_start(&k_read);
+    s_pending = false;
+    feed(0);
+    s_server.cfg.seats[0].ack_count = 0x7Eu; /* the next ack is 0x7F */
+    sent_clear();
+    feed(2);
+    feed(6);
+    feed(10);
+    while ((m = sent_take()) != NULL && got < 3u)
+    {
+        if (m->len == 8u && m->b[0] == 0x07 && m->b[1] == 0xA2)
+        {
+            seen[got++] = m->b[4];
+        }
+    }
+    CHECK_EQ(got, 3u);
+    CHECK_EQ(seen[0], 0x7Fu);
+    CHECK_EQ(seen[1], 0x00u);
+    CHECK_EQ(seen[2], 0x01u);
+}
+
 static void a_full_server_takes_no_more_letters(void)
 {
     uint8_t body[MAX_BODY];
@@ -874,6 +905,7 @@ int main(void)
     a_repeated_write_request_while_waiting_for_data_changes_nothing();
     a_repeated_second_data_message_does_not_write_again();
     a_repeated_request_while_the_job_is_out_gets_the_ack_again();
+    the_short_ack_counter_wraps_at_7f();
     a_full_server_takes_no_more_letters();
     an_unknown_request_is_acknowledged_counted_and_not_answered();
     a_message_for_no_conversation_is_counted();
