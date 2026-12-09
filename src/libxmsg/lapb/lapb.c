@@ -876,6 +876,17 @@ static int on_t1_expiry(LapbLink *l, uint32_t now)
         /* Poll-first recovery (spec 5.1): RR with P=1; the peer's N(R) or REJ drives go-back-N. */
         l->poll_outstanding_marker = true;
         queue_supervisory(l, ack_type(l), true);
+        /* AND send what is still unacknowledged again, oldest first. MEASURED by others on a D100
+         * copy (9 December 2026, reported by retrocore-term; not yet reproduced here): the
+         * emulated HDLC card can lose one frame in about 56,000 while SINTRAN has the receiver off
+         * between frames, and SINTRAN does not answer a P-bit poll on this link. A link that
+         * only polls then never sends the lost frame again and hangs. If the peer does answer the
+         * poll and its N(R) covers these frames, they are already acknowledged and the extra copy
+         * is a duplicate the peer discards (4.5). */
+        if (l->va != l->vs)
+        {
+            mark_due_from(l, l->va);
+        }
         start_t1(l, now);
         return 1;
     case LAPB_SABM_SENT:

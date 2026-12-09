@@ -228,7 +228,7 @@ static void s4_t1_times_n2_reestablishes_when_opted_in(void)
     drain(&l);
     lapb_tick(&l, 300);
     drain(&l);
-    CHECK_EQ(s_c.sent_count, 3);
+    CHECK_EQ(s_c.sent_count, 6); /* each time the RR poll and the frame again */
     CHECK_BYTES(s_c.sent[0], s_c.sent_len[0], "09 11 " L100); /* RR P=1 N(R)=0 */
     clear_sent();
     lapb_tick(&l, 400); /* retry 4 > N2 -> re-establish */
@@ -490,6 +490,10 @@ static void t1_in_connected_polls_then_rej_drives_go_back_n(void)
     lapb_tick(&l, 100);
     drain(&l);
     CHECK_BYTES(s_c.sent[0], s_c.sent_len[0], "09 11 " L100); /* RR P=1 */
+    /* and the unacknowledged frames again, oldest first, without waiting for an answer */
+    CHECK_EQ(s_c.sent_count, 3);
+    CHECK_BYTES(s_c.sent[1], s_c.sent_len[1], "89 00 A0");
+    CHECK_BYTES(s_c.sent[2], s_c.sent_len[2], "89 02 A1");
     clear_sent();
     deliver(&l, 110, "09 31 " P102); /* RR F=1 N(R)=1: the first frame got through */
     CHECK_EQ(l.va, 1);
@@ -498,11 +502,41 @@ static void t1_in_connected_polls_then_rej_drives_go_back_n(void)
      * is retransmitted at once, with the current N(R). */
     CHECK_EQ(s_c.sent_count, 1);
     CHECK_BYTES(s_c.sent[0], s_c.sent_len[0], "89 02 A1");
-    CHECK_EQ(l.stats.retransmissions, 1);
+    CHECK_EQ(l.stats.retransmissions, 3); /* two at T1, one at the final answer */
     clear_sent();
     deliver(&l, 120, "09 29 " P102); /* REJ N(R)=1: the peer still wants it; resend again */
     CHECK_EQ(s_c.sent_count, 1);
     CHECK_BYTES(s_c.sent[0], s_c.sent_len[0], "89 02 A1");
+}
+
+/* A peer that never answers a P-bit poll (SINTRAN on the HDLC card, measured by others on a D100
+ * copy, 9 December 2026): a lost I-frame must still be sent again when T1 runs out. */
+static void t1_resends_the_unacknowledged_frames_when_the_poll_is_never_answered(void)
+{
+    LapbLink l;
+    LapbConfig cfg;
+    lapb_config_default(&cfg, 100);
+    cfg.t1_ms = 100;
+    new_connected_initiator(&l, &cfg);
+    CHECK_EQ(send_info(&l, 0, "A0"), XMSG_OK);
+    CHECK_EQ(send_info(&l, 0, "A1"), XMSG_OK);
+    clear_sent();
+    lapb_tick(&l, 100); /* poll AND both frames again; no answer comes */
+    drain(&l);
+    clear_sent();
+    lapb_tick(&l, 200); /* and again, T1 was restarted */
+    drain(&l);
+    CHECK_EQ(s_c.sent_count, 3);
+    CHECK_BYTES(s_c.sent[1], s_c.sent_len[1], "89 00 A0");
+    CHECK_BYTES(s_c.sent[2], s_c.sent_len[2], "89 02 A1");
+    CHECK_EQ(l.stats.t1_timeouts, 2);
+    CHECK_EQ(lapb_state(&l), LAPB_CONNECTED);
+    /* The peer wakes up and acknowledges everything: nothing more is sent. */
+    clear_sent();
+    deliver(&l, 210, "09 41 " P102); /* RR N(R)=2 */
+    CHECK_EQ(l.va, 2);
+    drain(&l);
+    CHECK_EQ(s_c.sent_count, 0);
 }
 
 /* ------------------------------------------------------------- slots */
@@ -830,6 +864,7 @@ int main(void)
     t3_sends_one_poll_and_does_not_start_t1();
     t1_in_sabm_sent_resends_the_sabm();
     t1_in_connected_polls_then_rej_drives_go_back_n();
+    t1_resends_the_unacknowledged_frames_when_the_poll_is_never_answered();
     window_full_refuses_until_acknowledged();
     pull_order_is_control_first_then_ns_order();
     retransmission_carries_the_current_nr();
