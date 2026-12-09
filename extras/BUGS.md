@@ -214,8 +214,10 @@ never completed in the time given. The same job passed on the next three pushes 
 
 **Why it is open:** the cause is not known. The TCP cases advance a made-up clock one step per
 loop while the bytes travel through a real socket, so how late a read arrives on a busy runner
-may matter; that is a GUESS, NOT VALIDATED. What to do: run that case in a loop on macOS (a
-CI job that repeats it 200 times) and log the step at which it stalls.
+may matter; that is a GUESS, NOT VALIDATED. The macOS job now repeats the whole
+loop test 200 times (`Repeat the loop test (T1)` in `build.yml`, since 9 December 2026); it has not
+run yet, because GitHub gave no macOS runner on the last push. What to do: read its result; if it
+fails, add a log of the step where the run stalls.
 
 # libhdlc (moved in from RetroCoreLabs/libhdlc, 2026-11-10)
 

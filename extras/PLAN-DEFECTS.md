@@ -1,7 +1,8 @@
 # Plan: fix the open defects
 
-**Next:** a real repeated request for the stale data path, and the macOS repeat job for T1. Both can be
-done and proven here, with no machine and no other session.
+**Next:** a real repeated request for the stale data path; and read the result of the macOS repeat
+job for T1 once GitHub gives a macOS runner. Both can be done here, with no machine and no other
+session.
 
 Every defect is described in [BUGS.md](BUGS.md). This file holds only the work that fixes them,
 and an item is deleted when its defect is gone from BUGS.md.
@@ -11,7 +12,7 @@ and an item is deleted when its defect is gone from BUGS.md.
 | Defect | Fix | Proof |
 |---|---|---|
 | S4: the stale data path runs only with a message put in by the test; a real XENSE datagram through the node is untried | The restart path now has a test. A count reset from either node gives the restart path and no XENSE, so find a way to put the receiver's count behind the sender's without a restart; then the stale message. | The connector's resend counters move from 0, and the transfer still ends with the right bytes. |
-| T1: cosmos_loop timed out once on macOS over TCP | Add a CI job that repeats the first TCP case many times on macOS and logs the step where it stalls; then fix the cause. | The repeated job passes every time. |
+| T1: cosmos_loop timed out once on macOS over TCP | The CI job now repeats the test 200 times. Read its result; if it fails, log the step where it stalls and fix the cause. | The repeated job passes every time. |
 | C2 and S2: counter past 127 | retroio reports D100's server counts 7E 7F 00 01, but has no raw capture (only its decoded text; the live logs were not kept). Needs a fresh capture: a long listing on a private D100 copy (7 acks per 4 entries step, so a long listing wraps), read frame by frame. If it shows the wrap at 0x7F, change the server counter with a test first; the client's counter stays open until a real client's acks past 127 are seen. | The capture's frames, read in order. |
 | B1: strategy 7 table bit order | Nothing to code until the order is known (see 2). | |
 

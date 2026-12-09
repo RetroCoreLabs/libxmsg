@@ -94,6 +94,10 @@ jobs:
         run: cmake --build build --parallel
       - name: Test
         run: ctest --test-dir build --output-on-failure
+      # BUGS.md T1: cosmos_loop timed out once on this runner over TCP and is not understood.
+      # Run it many times so a repeat shows how often, and the log shows where it stops.
+      - name: Repeat the loop test (T1)
+        run: ctest --test-dir build -R cosmos_loop --repeat until-fail:200 --output-on-failure
 
   gen-check:
     name: Generated headers are current
