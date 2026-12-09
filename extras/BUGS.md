@@ -137,6 +137,15 @@ was settled from captures, not from code. The numbers for create, delete, rename
 another block size, an open without a reserve, a second open and a write-open of a file that
 exists are NOT known yet; each needs its handler read. They also saw a third token value, 9169.
 
+**More from ndinsight on the error numbers (Q4, their words, NOT checked here):** in one routine of
+the server program (Ghidra comments at 0x5380 and 0x5426) the error number is chosen by the file
+entry's state, the top 3 bits of entry word 1: state 3 gives 0x4104 ("connected, no file open"; that
+meaning rests on 0x4104 being seen on the wire), any other state 0x4102, state 4 goes through a jump
+table not read yet; other branches give 0x4117, 0x410D and 0x410C. They have read which constant goes
+with which branch, but not what 0x4102, 0x4117, 0x410C, 0x410D or 0x4142 mean, which request reaches
+that routine, or what states 0 to 2 and 5 to 7 are. The numbers are tied to branches, not to
+operations, so they are not to be mapped to request types yet.
+
 **Why it is open:** a reply that has not been seen from a real server would be a guess. What to
 do: capture each from SINTRAN's own file server on nd100x (design step 5), one at a time.
 
