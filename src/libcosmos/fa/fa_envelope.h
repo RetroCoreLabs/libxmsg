@@ -10,7 +10,10 @@
  *                                writes the client's
  *   offset 4  counter       u8   see below
  *   offset 5  00
- *   offset 6  token         u16  client: 0001 on its first request, D761 after; ShortAck 8485;
+ *   offset 6  token         u16  client: 0001 on its first request, D761 in the captures after (NOT
+ *                                always: a real D100 as client sent D77E, D79B, D761 and D7B8 on
+ *                                four tries of one COPY-FILE, sintranx 9 December 2026; it is
+ *                                never checked on receive); ShortAck 8485;
  *                                server: 90BB (0001 on the second half of a data block),
  *                                ShortAck 922A
  *
@@ -43,7 +46,7 @@ extern "C"
 #define FA_TYPE_CLOSE            0x07C0u /**< the server's answer to session finished */
 
 #define FA_TOKEN_CLIENT_FIRST 0x0001u /**< token on the client's first request */
-#define FA_TOKEN_CLIENT       0xD761u /**< token on every later client request */
+#define FA_TOKEN_CLIENT       0xD761u /**< later client requests in the captures; others seen */
 #define FA_TOKEN_CLIENT_ACK   0x8485u /**< token on a client short ack */
 /** Token on the SECOND data message of a block the client writes; the first carries
  *  FA_TOKEN_CLIENT. MEASURED on all nine blocks of capture-write.txt (02:33:02.581 on). */

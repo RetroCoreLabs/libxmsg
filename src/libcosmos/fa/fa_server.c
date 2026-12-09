@@ -243,7 +243,11 @@ static void complete_job(FaServer *s, FaServerSeat *seat)
         reply_begin(s, seat, &w);
         qform_put_selector(&w, 2);
         qform_put_tag16(&w, QFORM_TAG_TYPED16, job->file_number);
-        if (job->access != 'W' && job->length != 0u)
+        /* A write is told by the 0001 in field 3 of the open (the capture's write), by W, or by
+         * the create quotes. NOT only by W: a real D100 writes with E and 2 (live, 9 December
+         * 2026), and an overwrite of a file that exists has a length the reply must not name.
+         * Whether a D100 write always carries field 3 is not measured (BUGS.md C1). */
+        if (job->access != 'W' && job->open_option == 0u && !job->create && job->length != 0u)
         {
             qform_put_selector(&w, 3);
             qform_put_typed32(&w, job->length);
@@ -425,9 +429,14 @@ static bool read_open(const FaReply *r, FaServerJob *job)
     }
     for (i = 0; i < it.len; i++)
     {
+        /* The FIRST apostrophe ends the name; what follows is the access character and, from a
+         * real D100, more: "(SYSTEM)'STEM).(SYSTEM)'M" came after the apostrophe on a listing
+         * (sintranx, 9 December 2026; it looks like buffer left over, NOT VALIDATED). The walk
+         * reads names the same way. */
         if (it.value[i] == '\'')
         {
             apos = i;
+            break;
         }
     }
     if (apos == (size_t)-1)

@@ -566,6 +566,40 @@ static void write_matches_the_real_server(void)
     CHECK_EQ(s_next_block, 9);
 }
 
+/* sintranx, 9 December 2026: a real D100 writes with the access character E (or 2) where the
+ * capture has W. Field 3 of the open (0001) is what the capture's write carries besides the W, so
+ * a write is told by that and the reply must not name a length even when the storage knows one
+ * (an overwrite of a file that exists). The request is the captured one with W changed to E, and
+ * the expected reply is the captured one. */
+static void a_write_opened_with_e_gets_no_length(void)
+{
+    static FaVectorEvent ev[N_OF(k_fa_write_events)];
+    static char hex[256];
+    const char *want = "222757F20003";
+    char *at;
+    Case c = k_write;
+    size_t i;
+
+    for (i = 0; i < N_OF(k_fa_write_events); i++)
+    {
+        ev[i] = k_fa_write_events[i];
+    }
+    CHECK(strlen(ev[6].hex) < sizeof hex);
+    strcpy(hex, ev[6].hex);
+    at = strstr(hex, want);
+    CHECK(at != NULL);
+    if (at != NULL)
+    {
+        at[4] = '4'; /* 57 is W, 45 is E */
+        at[5] = '5';
+    }
+    ev[6].hex = hex;
+    c.ev = ev;
+    c.open_access = 'E';
+    c.file_length = 1234u;
+    CHECK(replay(&c, false));
+}
+
 static void refused_open_matches_the_real_server(void)
 {
     CHECK(replay(&k_open_error, false));
@@ -715,6 +749,7 @@ int main(void)
 {
     read_matches_the_real_server();
     write_matches_the_real_server();
+    a_write_opened_with_e_gets_no_length();
     refused_open_matches_the_real_server();
     listing_matches_the_real_server();
     statistics_matches_the_real_server();

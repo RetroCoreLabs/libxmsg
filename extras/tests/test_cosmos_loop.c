@@ -453,6 +453,15 @@ static void a_name_with_a_user_in_front_is_split(void)
     CHECK(strcmp(s_store.last_open_user, "SYSTEM") == 0);
     check_all_free();
 
+    /* Junk after the first apostrophe (a real D100 sent "(SYSTEM)'STEM).(SYSTEM)'M" after the
+     * name on a listing): the name ends at the first apostrophe. */
+    client_init(0, 3);
+    read_one(0, "(SYSTEM)PREFIX:DATA'STEM).(SYSTEM)'M");
+    run_until_done(1, 60000u);
+    CHECK_EQ(s_sink[0].result, 0);
+    CHECK_EQ(s_sink[0].got, 3000u);
+    check_all_free();
+
     /* And a name with none leaves the user empty. */
     client_init(0, 4);
     read_one(0, "PREFIX:DATA");

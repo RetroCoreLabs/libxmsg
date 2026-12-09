@@ -37,6 +37,13 @@ typed byte D100 sets 0.
 libcosmos sends `.`. The unit test allows exactly this byte to differ from the capture and
 checks that ours is `.`.
 
+**Seen since (9 December 2026):** a real D100 client sent V on a read in our run, and L, L, C, H on
+four tries of one read in sintranx's run; writes came with E or 2 (our run), the capture's W. The
+open also carried "(SYSTEM)NAME" with the user in front, and on a listing junk after the first
+apostrophe. RetroIO's server ignores the character and takes read or write from field 3 (sintranx's
+report, not checked by me). Our server now ends the name at the first apostrophe, tells a write by
+field 3, W or the create quotes, and still passes the character to the storage unread.
+
 **Why it is open:** what the character means, and whether a server ever looks at it, is not
 known. What to do: find where the SINTRAN FA client (COSMOS) builds the open request, or capture
 the same file opened twice from two programs.
