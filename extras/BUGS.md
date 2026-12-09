@@ -164,6 +164,13 @@ success rate when the count file was kept was 2 of 3. Not yet shown: whether our
 were lost on the way in (retroio reports the emulated HDLC card dropped whole frames, fixed in RetroCore
 commit 266724cf; whether the RetroCore.exe in the D100 folder has that fix is NOT checked).
 
+**Checked after retroio's questions (run 8, 9 December 2026):** four RR frames (N(R)=2) went out to the
+machine in answer to its four repeats of the I-frame, so a repeat is answered; the trace file is written
+in read order per direction, not by time, so I cannot say each RR followed its repeat. Our T1 expiry
+(`on_t1_expiry` in `lapb.c`) already sends the oldest unacknowledged I-frame again, not only a poll. The
+four RR and then the SABM from the machine mean the machine did not act on our RR frames; why (lost in
+its card, or ignored) is not known.
+
 **Report from retroio (NOT checked here), 9 December 2026:** they have not seen an acked-but-unanswered FA
 request and have no capture of one. Their client never repeats a request the server acked and did not
 answer, so nobody has tried whether the real server answers a repeat. They did see: D100 ending a walk
