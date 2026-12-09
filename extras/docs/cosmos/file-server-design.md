@@ -422,6 +422,15 @@ value only. A reply for directory index 1 would settle it (W3 should then be 0x0
 captures (listing and statistics) ask for index 0 only, so I have none; the server answers index 0
 with these bytes as captured.
 
+Report from ndinsight on the kernel side of the directory entry (their words, NOT checked here; read in
+the L-VSX-500 carve, segment 006-S3FS): the kernel keeps an in-memory directory table of 24-word
+entries (entry n at n x 24 + 130143 octal); the get-entry call returns the first 21 words (42
+bytes). So bytes 0 to 9 of the 42 are kernel table words, not disk bytes, and bytes 10 to 41 are
+the master-block copy kept in the same entry. W3 = 2500 octal for entry 0 fits a per-entry semaphore
+number (directory 2500 + 2n), not validated for n above 0. Reading the table at 130143 octal on a
+running machine would settle every head word (needs a machine). For any index above 0 what a real
+server sends is not known; our server keeps answering index 0 with the captured bytes.
+
 Where the steps stand (9 December 2026): steps 1 to 4 are done. Step 5: sintranx's adapter in
 ndmonlib exists and runs on libxmsg (their report, not checked here); the capture of a real
 SINTRAN file server for what the five captures do not show is still to do (BUGS.md S3), and
