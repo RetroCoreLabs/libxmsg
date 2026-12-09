@@ -46,6 +46,14 @@ carries field 3 = 0001 and its read opens carry no field 3 (their word; I could 
 file to read the frame). Our server now ends the name at the first apostrophe, tells a write by
 field 3, W or the create quotes, and still passes the character to the storage unread.
 
+**Report from ndinsight (9 December 2026; their words, NOT checked here):** in
+COS-FA-SERV-E04.PROG a file-name scanner at word address 0x0F19 stops at the first apostrophe and
+never reads the byte after it, so that byte may mean nothing to the server (it fits L, L, C, H
+on four tries of one read looking like leftover buffer content). They have not traced a caller to
+show 0x0F19 is the scanner used for a file-access open, have not ruled out other code reading the
+byte, and say where the client gets the byte is a client-side question. The access codes 0 to 9
+of SINTRAN's open call (MON 50) do not match these bytes.
+
 **Why it is open:** what the character means, and whether a server ever looks at it, is not
 known. What to do: find where the SINTRAN FA client (COSMOS) builds the open request, or capture
 the same file opened twice from two programs.
