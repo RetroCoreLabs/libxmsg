@@ -431,6 +431,13 @@ number (directory 2500 + 2n), not validated for n above 0. Reading the table at 
 running machine would settle every head word (needs a machine). For any index above 0 what a real
 server sends is not known; our server keeps answering index 0 with the captured bytes.
 
+Report from ndinsight on the file-information header byte, 90 vs 93 (Q2, their words, NOT checked here,
+partial): the server program has five routines that write a tag (0x92, 0x94, 0xA2, 0xA4, 0xF2). There
+is no word constant 0x0093 in it, so a 93 would have to be built by arithmetic; they have not found
+where. The constant 0x0090 appears twice, as a parameter, and whether it is a tag or a count is not
+validated. The device word 0240 and 45F0 vs 45F1 are not read yet. Keep replaying the captured bytes
+for these fields.
+
 Where the steps stand (9 December 2026): steps 1 to 4 are done. Step 5: sintranx's adapter in
 ndmonlib exists and runs on libxmsg (their report, not checked here); the capture of a real
 SINTRAN file server for what the five captures do not show is still to do (BUGS.md S3), and
