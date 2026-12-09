@@ -1,7 +1,8 @@
 # Plan: fix the open defects
 
-**Next:** the two S4 resend tests, then the S4 repeated-request handling. Both can be done and
-proven here, with no machine and no other session.
+**Next:** the three S4 resend tests that are left (XENSE, no acknowledgement in time, stale data),
+then the S4 repeated-request handling. All can be done and proven here, with no machine and no
+other session.
 
 Every defect is described in [BUGS.md](BUGS.md). This file holds only the work that fixes them,
 and an item is deleted when its defect is gone from BUGS.md.
@@ -10,7 +11,7 @@ and an item is deleted when its defect is gone from BUGS.md.
 
 | Defect | Fix | Proof |
 |---|---|---|
-| S4: resend paths never run | Write the two tests BUGS.md names: the client node restarts its count (a reachability request) while a reply is in flight; a frame is refused with XENSE. | The connector's resend counters move from 0, and the transfer still ends with the right bytes. |
+| S4: three resend paths never run (XENSE, no acknowledgement in time, stale data message) | The restart path now has a test. A count reset from either node gives the restart path and no XENSE, so find a way to put the receiver's count behind the sender's without a restart; then stop the acknowledgements; then the stale message. | The connector's resend counters move from 0, and the transfer still ends with the right bytes. |
 | S4: a request repeated while the server waits for a write's two data messages, or while a slow job is out, is dropped | Decide what a repeat means in those two states and handle it, once the tests above show the real behaviour. | A loop test per state. |
 | B1: strategy 7 table bit order | Nothing to code until the order is known (see 2). | |
 

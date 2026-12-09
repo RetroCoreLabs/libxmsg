@@ -392,6 +392,38 @@ static void a_file_is_read_whole(bool tcp, const TestFaults *faults)
     take_down();
 }
 
+/* The client's node asks for a count reset (a reachability request, xmsg_node_resync) while the
+ * server still has frames of the read to send. The server's node then sees the peer restart
+ * and the connector sends again what was in flight (BUGS.md S4: this path had never run). The
+ * file must still come whole, and the resend counter must show the path was taken. */
+static void a_peer_restart_mid_transfer_is_survived(void)
+{
+    bring_up(false, NULL);
+    pattern(s_content, 9000u, 21u);
+    CHECK(store_add("RESTART:DATA", s_content, 9000u) >= 0);
+    client_init(0, 2);
+    read_one(0, "RESTART:DATA");
+    /* Run until the server has sent a few frames of the read, then reset the client's count. */
+    while (s_srv.stats.frames_out < 6u && s_sink[0].done_calls == 0 && s_now < 20000u)
+    {
+        step();
+    }
+    CHECK(s_sink[0].done_calls == 0);
+    CHECK_EQ(xmsg_node_resync(&s_a, SERVER_NODE, s_now), XMSG_OK);
+    run_until_done(1, 60000u);
+    /* The connector sent again what was in flight when the count was reset. The node saw a
+     * restart, not a XENSE refusal: that path (port_on_error) is still untested (BUGS.md S4). */
+    CHECK(s_srv.stats.resends >= 1u);
+    CHECK_EQ(s_b.stats.xense_in, 0u);
+    CHECK_EQ(s_sink[0].done_calls, 1);
+    CHECK_EQ(s_sink[0].result, 0);
+    CHECK_EQ(s_sink[0].got, 9000u);
+    CHECK(!s_sink[0].out_of_order);
+    CHECK(memcmp(s_sink[0].file, s_content, 9000u) == 0);
+    check_all_free();
+    take_down();
+}
+
 /* Written with create, then read back: the same bytes and the length set at the end. */
 static void a_file_written_reads_back(bool tcp, const TestFaults *faults)
 {
@@ -672,6 +704,7 @@ int main(void)
     a_seat_is_used_again_at_once();
     a_letter_while_a_close_is_in_flight_gets_its_own_port();
     a_slow_store_is_waited_for();
+    a_peer_restart_mid_transfer_is_survived();
     a_file_is_read_whole(false, &lossy);
     a_file_written_reads_back(false, &lossy);
 

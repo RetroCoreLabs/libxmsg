@@ -280,8 +280,9 @@ What the real SINTRAN does that the captures did not show, each one found by a f
 
 Both fixes have a loop test that fails without the fix (checked by turning the fix off).
 
-Not run: the link was never made to lose frames in this step, so the resend paths are still
-untested (BUGS.md S4).
+Not run: the link was never made to lose frames in this step, so the resend paths were
+untested then. Since then (9 December 2026) the peer-restart resend has a test; the XENSE,
+no-acknowledgement and stale-data paths do not (BUGS.md S4).
 
 ### 5.5 The real server's directory entries (9 December 2026)
 
@@ -318,7 +319,10 @@ Not measured here: the 42-byte directory entry, the user-by-number request, the 
 reply of a read, create, delete, rename, other block sizes, and overwriting a file that exists
 (our client has no create, delete or rename operation).
 
-Next is step 5: the sintranx adapter.
+Where the steps stand (9 December 2026): steps 1 to 4 are done. Step 5: sintranx's adapter in
+ndmonlib exists and runs on libxmsg (their report, not checked here); the capture of a real
+SINTRAN file server for what the five captures do not show is still to do (BUGS.md S3), and
+sintranx has asked for whole raw messages in section 5.5. Step 6, the board, is not started.
 
 ## 6. Not known yet
 

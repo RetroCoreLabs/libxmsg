@@ -188,7 +188,7 @@ reachable.
 - **COSMOS file server** (`libcosmos`, new 8 December 2026): answers the five captured exchanges
   byte for byte, and serves whole files to our own client on a libxmsg node. On 9 December 2026 a real SINTRAN
   (D100) listed, read and wrote files on it; see the design document.
-- **Tests, 8 December 2026:** 34 tests with libcosmos on; 31 pass and 3 need a running nd100x and
+- **Tests, 9 December 2026:** 35 tests with libcosmos on; 31 pass and 4 need a running nd100x and
   are skipped. The GitHub build passes on Linux, Windows (MinGW) and macOS.
 - **Still to come:** the ESP32 and Pico examples in this repository, the file server on a board
   (XMSGGW), and the FTP command core.
