@@ -152,6 +152,14 @@ frames are the same: our next request goes out, the machine acknowledges it (its
 and no reply ever follows; after 120 s the client gives up. The machine's console log shows nothing
 at that moment. An earlier listing of the real D100 gave all 255 entries.
 
+**Report from retroio (NOT checked here), 9 December 2026:** they have not seen an acked-but-unanswered FA
+request and have no capture of one. Their client never repeats a request the server acked and did not
+answer, so nobody has tried whether the real server answers a repeat. They did see: D100 ending a walk
+itself with `0788 0002 <conn> 8000 002C` (5 of 266 listings), and twice D100 acking the first message and
+then sending nothing, but in the XROUT name-table walk before any FA conversation. They are running 40
+listings on their own copy (block 20200) and will send any FA silence. The poll point they raised does not
+fit our case: in all four stalls every frame of ours was acknowledged, so our link timer was not running.
+
 **Why it is open:** the cause is not known. NOT VALIDATED guesses: the machine copy is slow or busy; a
 request the server cannot answer; our request bytes at that entry differ. Next: decode the request
 that got no reply (which entry, which bytes) and compare it with the requests that were answered.
