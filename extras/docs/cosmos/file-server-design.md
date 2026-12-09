@@ -490,6 +490,12 @@ measured: a value other than 0x64 at letter byte 28 gets a 078x reply with 0x82 
 confirm. Our codec (fa_server_is_letter) does not read bytes 28 and 29; all five captured letters
 carry 6400 there.
 
+Report from ndinsight on the live dispatch tables of the real server (read from memory on their copy,
+after my second listing run paused it at the first incoming message; their words, NOT checked here):
+the jump is table base plus the top nibble of header byte 1. Intake table: 07D2 (nibble 13) goes to
+9AD4, 07E2 (14) to 9AC8, 07F0 (15) to 9AFE. Header table: 07E2 goes to 97A4 (the 0x64 check of the
+connect letter's embedded header) and 07F0 to 982A. The earlier off-by-one was their own labelling.
+
 Where the steps stand (9 December 2026): steps 1 to 4 are done. Step 5: sintranx's adapter in
 ndmonlib exists and runs on libxmsg (their report, not checked here); the capture of a real
 SINTRAN file server for what the five captures do not show is still to do (BUGS.md S3), and
