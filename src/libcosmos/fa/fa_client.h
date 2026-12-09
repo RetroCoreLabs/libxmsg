@@ -186,12 +186,12 @@ typedef struct FaClient
     uint8_t object_entry[64];
     bool has_object_entry;
 
-    bool listing;                           /**< a walk rather than a read */
-    bool writing;                           /**< a write rather than a read */
-    bool create;                            /**< writing: create (quoted name), not overwrite */
-    bool cancelled;                         /**< fa_client_cancel: tearing down, no more
+    bool listing;       /**< a walk rather than a read */
+    bool writing;       /**< a write rather than a read */
+    bool create;        /**< writing: create (quoted name), not overwrite */
+    bool cancelled;     /**< fa_client_cancel: tearing down, no more
                                                 callbacks but `done` */
-    bool source_failed;                     /**< writing: the source gave no block; closing the file,
+    bool source_failed; /**< writing: the source gave no block; closing the file,
                                                 `done` gets XMSG_EIO */
     uint8_t walk_block[FA_WALK_BLOCK_SIZE]; /**< the name block every walk request carries */
     uint16_t user_index;                    /**< from the last entry; 0 before the first */

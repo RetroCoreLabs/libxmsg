@@ -827,10 +827,10 @@ typedef struct Teardown
 /* When the test cancels. */
 typedef struct CancelAt
 {
-    bool at_start;      /* right after the client started, before the confirm */
-    size_t at_entry;    /* nonzero: inside the entry callback of that file */
-    bool at_first_data; /* inside the first data callback */
-    uint32_t at_offset; /* nonzero: inside the source call for that file offset (a write) */
+    bool at_start;           /* right after the client started, before the confirm */
+    size_t at_entry;         /* nonzero: inside the entry callback of that file */
+    bool at_first_data;      /* inside the first data callback */
+    uint32_t at_offset;      /* nonzero: inside the source call for that file offset (a write) */
     uint32_t fail_at_offset; /* nonzero: the source gives nothing for that offset (a write) */
 } CancelAt;
 
@@ -963,8 +963,8 @@ static void cancel_run(const FaVectorEvent *ev, size_t n, const char *spec, Canc
             int len;
             if (ev[s_idx].who == 'C')
             {
-                if (s_idx >= c_idx || ((s_sink.cancelled || s_sink.source_failed) &&
-                                        is_client_request(&ev[s_idx])))
+                if (s_idx >= c_idx ||
+                    ((s_sink.cancelled || s_sink.source_failed) && is_client_request(&ev[s_idx])))
                 {
                     break; /* not come yet, or a request the cancelled client will not send */
                 }
