@@ -41,7 +41,9 @@ checks that ours is `.`.
 four tries of one read in sintranx's run; writes came with E or 2 (our run), the capture's W. The
 open also carried "(SYSTEM)NAME" with the user in front, and on a listing junk after the first
 apostrophe. RetroIO's server ignores the character and takes read or write from field 3 (sintranx's
-report, not checked by me). Our server now ends the name at the first apostrophe, tells a write by
+report, not checked by me). sintranx also reports that its D100's write open of `(SYSTEM)RCLIVE:TXT'E`
+carries field 3 = 0001 and its read opens carry no field 3 (their word; I could not find their
+file to read the frame). Our server now ends the name at the first apostrophe, tells a write by
 field 3, W or the create quotes, and still passes the character to the storage unread.
 
 **Why it is open:** what the character means, and whether a server ever looks at it, is not
