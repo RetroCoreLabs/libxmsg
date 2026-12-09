@@ -111,6 +111,15 @@ a second open, and read, write, close or file information with no file open. An 
 writing of a file that exists (no quotes) goes to the storage like any open; what a real server
 answers there is not measured either.
 
+**Report from ndinsight (9 December 2026; their words, NOT checked here, partial):** in
+COS-FA-SERV-E04.PROG the error number in a reply is passed to a reply builder at 0x369F, which
+writes it as F2 0001 A2 <errno>. On the one path they read (0x1C4D) it is 0 on success or a
+constant in the code, 0x4142, so the server's errors look like its own 0x41xx constants and not
+SINTRAN monitor-call numbers; checked on that path only. 0x4104 ("no file is open on this entry")
+was settled from captures, not from code. The numbers for create, delete, rename, change entry,
+another block size, an open without a reserve, a second open and a write-open of a file that
+exists are NOT known yet; each needs its handler read. They also saw a third token value, 9169.
+
 **Why it is open:** a reply that has not been seen from a real server would be a guess. What to
 do: capture each from SINTRAN's own file server on nd100x (design step 5), one at a time.
 
