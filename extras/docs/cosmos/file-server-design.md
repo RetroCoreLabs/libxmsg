@@ -377,6 +377,13 @@ unit test exists; whether a live test passed recently is unverified.
   D100 reused an old connection number. Not measured: other block sizes, overwriting a file, an open
   without a reserve, a real server refusing a write-protected pack.
 
+Report from ndinsight on message size (Q5, 9 December 2026; their words, NOT checked here,
+partial): in the read and write data path of COS-FA-SERV-E04.PROG the constant 0x0E74 (3700) is the
+size of the file entry's data buffer (1850 words at entry+0x11), and one step moves entry[+0x74C]
+minus entry[+0x74D], so at most what fits in that buffer. NOT read yet: what the server does when
+a request asks for more, and anything about "more than two frames" (the XMSG layer below may split
+messages; that program does not show it). No limit is to be coded from this.
+
 Where the steps stand (9 December 2026): steps 1 to 4 are done. Step 5: sintranx's adapter in
 ndmonlib exists and runs on libxmsg (their report, not checked here); the capture of a real
 SINTRAN file server for what the five captures do not show is still to do (BUGS.md S3), and
