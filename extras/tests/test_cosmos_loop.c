@@ -464,6 +464,67 @@ static void a_late_acknowledgement_makes_the_server_send_again(void)
     take_down();
 }
 
+/* The port that has a frame out that is not yet acknowledged, or NULL. */
+static FaServerXmsgPort *port_with_a_frame_out(void)
+{
+    unsigned i;
+
+    for (i = 0; i < MAX_PORTS; i++)
+    {
+        if (s_ports[i].base.attached && s_ports[i].inflight)
+        {
+            return &s_ports[i];
+        }
+    }
+    return NULL;
+}
+
+/* The peer's node refuses a frame of the read with XENSE, as a real ND does when the count of
+ * the frame is ahead of what it expects (BUGS.md S4: the connector's XENSE path had never run).
+ * Our own node never sends XENSE, so the refusal is handed to the port as the node hands it on
+ * (the way test_tad_asker.c does it for the asker). The frame must go again and the file must
+ * still come whole. */
+static void a_refused_frame_is_sent_again(void)
+{
+    FaServerXmsgPort *p = NULL;
+    uint16_t refused;
+    uint32_t before;
+
+    bring_up(false, NULL);
+    pattern(s_content, 9000u, 23u);
+    CHECK(store_add("XENSE:DATA", s_content, 9000u) >= 0);
+    client_init(0, 2);
+    read_one(0, "XENSE:DATA");
+    while ((s_srv.stats.frames_out < 4u || (p = port_with_a_frame_out()) == NULL) &&
+           s_sink[0].done_calls == 0 && s_now < 20000u)
+    {
+        p = NULL;
+        step();
+    }
+    CHECK(p != NULL);
+    CHECK(s_sink[0].done_calls == 0);
+    if (p == NULL)
+    {
+        take_down();
+        return;
+    }
+    refused = p->inflight_flags1;
+    before = s_srv.stats.resends;
+    p->base.ops->on_error(&p->base, XMSG_XE_XENSE, refused);
+    CHECK_EQ(s_srv.stats.resends, before + 1u);
+    CHECK_EQ(p->xense_tries, 1u);
+    CHECK(!p->inflight); /* the frame waits to go out again */
+    run_until_done(1, 60000u);
+    CHECK_EQ(s_srv.stats.given_up, 0u);
+    CHECK_EQ(s_sink[0].done_calls, 1);
+    CHECK_EQ(s_sink[0].result, 0);
+    CHECK_EQ(s_sink[0].got, 9000u);
+    CHECK(!s_sink[0].out_of_order);
+    CHECK(memcmp(s_sink[0].file, s_content, 9000u) == 0);
+    check_all_free();
+    take_down();
+}
+
 /* Written with create, then read back: the same bytes and the length set at the end. */
 static void a_file_written_reads_back(bool tcp, const TestFaults *faults)
 {
@@ -746,6 +807,7 @@ int main(void)
     a_slow_store_is_waited_for();
     a_peer_restart_mid_transfer_is_survived();
     a_late_acknowledgement_makes_the_server_send_again();
+    a_refused_frame_is_sent_again();
     a_file_is_read_whole(false, &lossy);
     a_file_written_reads_back(false, &lossy);
 
