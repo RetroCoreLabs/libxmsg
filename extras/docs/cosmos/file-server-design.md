@@ -464,6 +464,21 @@ object entry comes from the file's own state, with the open counts, the device w
 bits following our own open state. Plan item: check this on a second file opened and closed under
 a capture.
 
+Report from ndinsight on what starts the next data step (Q5, their words, NOT checked here): the
+server sends data only while an allowance block in its file entry (4 words at entry+0xB, with a
+kind, an amount and a count) still allows it; a request of kind 8 adds or sets the amount and count,
+each data step takes the bytes sent off the amount, and while the amount is above 0 the server goes
+straight on to the next step. Not validated by them: which wire message grants it, the units, and
+what the count is. I read the whole read vector (fa_read_d100_d102.h, a D100 client reading a
+17905-byte file from the D102 server) in order. Measured: the client sends 9 read requests (operation
+8), each carrying one 4-byte value that counts 0, 1, 2 ... 8; to each the server answers with one
+18-byte reply and then two data messages of 1032 bytes (18 data messages in all, the last one also
+full length although the file ends inside it); between requests the client sends only short
+acknowledgements; then close (operation 6) and release (operation 3). No client message in this
+read carries two values that could be an amount and a count. What the 4-byte value means (a number
+of 2048-byte steps? a request counter?) is not validated: two data messages of 1024 data bytes
+each per request would fit nine requests for 17905 bytes, which is only a count check, not proof.
+
 Where the steps stand (9 December 2026): steps 1 to 4 are done. Step 5: sintranx's adapter in
 ndmonlib exists and runs on libxmsg (their report, not checked here); the capture of a real
 SINTRAN file server for what the five captures do not show is still to do (BUGS.md S3), and
