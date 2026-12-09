@@ -442,6 +442,28 @@ static bool read_open(const FaReply *r, FaServerJob *job)
         name++;
         name_len -= 2u;
     }
+    /* A command that names the user ("(SYSTEM)RCLIVE:TXT") sends the name with that prefix:
+     * MEASURED live, D100 COPY-FILE reading from our server, 9 December 2026. The captured
+     * opens carry no prefix. The user goes to the storage beside the name, as in a walk. */
+    if (name_len >= 2u && name[0] == '(')
+    {
+        const uint8_t *close = memchr(name, ')', name_len);
+        if (close != NULL)
+        {
+            copy_text(job->user, sizeof job->user, name + 1, (size_t)(close - name - 1));
+            name_len -= (size_t)(close - name) + 1u;
+            name = close + 1;
+        }
+    }
+    /* The quotes that ask for a new file may also sit after the user prefix:
+     * (SYSTEM)"RCWRITE:TXT" (MEASURED live, D100 COPY-FILE to our server, 9 December 2026,
+     * first open of a write; the captured writes put them round the whole name). */
+    if (!job->create && name_len >= 2u && name[0] == '"' && name[name_len - 1u] == '"')
+    {
+        job->create = true;
+        name++;
+        name_len -= 2u;
+    }
     copy_text(job->name, sizeof job->name, name, name_len);
     job->access = (apos + 1u < it.len) ? (char)it.value[apos + 1u] : '\0';
     (void)field_u16(r, 3, &job->open_option);

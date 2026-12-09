@@ -91,13 +91,16 @@ typedef struct FaServerJob
 
     /* Inputs. */
     char user[FA_SERVER_NAME_MAX];  /**< CHECK_USER: the user whose directory is asked for;
-                                         NEXT_ENTRY: the user named in the walk, as typed */
+                                         NEXT_ENTRY: the user named in the walk, as typed;
+                                         OPEN: the user in "(USER)NAME:TYPE", "" when the name
+                                         came without one */
     char asker[FA_SERVER_NAME_MAX]; /**< CHECK_USER: "<process>  <user>" on the client, as sent */
     uint16_t password; /**< CHECK_USER: the folded password word (sintran_password_fold) */
     char name[FA_SERVER_NAME_MAX]; /**< OPEN: the file without quotes; NEXT_ENTRY: the name typed */
     bool create;                   /**< OPEN: the name came in quotes (create the file) */
     char access;                   /**< OPEN: the character after the apostrophe: 'W' write;
-                                         '.', 'T', 'U' seen on reads (BUGS.md C1) */
+                                         '.', 'T', 'U' seen on reads (BUGS.md C1); 'V'
+                                         from D100's COPY-FILE (live, 9 December 2026) */
     uint16_t open_option;          /**< OPEN: field 3 when sent (0001 on a write), else 0 */
     uint32_t value;                /**< block number, block size, length, index, as named above */
     uint8_t *block;                /**< READ: fill FA_BLOCK_SIZE bytes (pad the end with zeros);

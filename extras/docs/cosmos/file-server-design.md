@@ -250,8 +250,40 @@ serves files pays only for the server code it calls.
 - **Also run:** clang with warnings as errors under WSL, and the whole suite there and with
   MinGW: 34 tests, 31 pass, 3 skipped (they need a running nd100x).
 
-Next is step 4: a real SINTRAN as the client. nd100x runs SINTRAN, copies a file from our server
-and lists our files.
+### 5.4 Step 4 results (9 December 2026)
+
+A real SINTRAN (RetroCore's D100, a private copy of its disc, node 100) was the client; our
+server ran as system 19999 on the second HDLC line, test `test_nd100x_fa_server`. Three
+commands, each typed at the SINTRAN console:
+
+- **`LIST-FILES D19999(SYSTEM).`** listed both files we serve. This was the first run against a
+  real SINTRAN and worked at once.
+- **`COPY-FILE (SYSTEM)RCCOPY:TXT,D19999.(SYSTEM)RCLIVE:TXT`** (read). SINTRAN's own statistics
+  for the new file say 3,000 bytes, 2 pages; the bytes were not compared on this side.
+- **`COPY-FILE D19999."(SYSTEM)RCWRITE2:TXT",(SYSTEM)RCCOPY:TXT`** (write, quotes mean create).
+  Our server saved 3,000 bytes, identical to the file it had served (compared byte for byte).
+
+What the real SINTRAN does that the captures did not show, each one found by a failed run:
+
+- The open names the file with the user in front: `(SYSTEM)RCLIVE:TXT`. The captured opens
+  never had it. The server now splits it off into the job's user.
+- The read uses the access character `V`, the write `E` or `2`. (BUGS.md C1 lists the characters
+  seen; these are new.)
+- To create, the quotes can sit after the user: `(SYSTEM)"RCWRITE:TXT"`. The first write open was
+  `(SYSTEM)"RCWRITE:TXT"` with access `E` and we answered "no such file" (46); SINTRAN then
+  sent a second open, which our server logged as a create, and the write went through. Why
+  SINTRAN sent the second open is not known (NOT VALIDATED). The server now treats quotes after
+  the user as create, so the first open succeeds.
+- SINTRAN's expected receive count for us did not match our stored count, so the test sends a
+  reachability request first (`xmsg_node_resync`). Whether D100's shown "257" is octal or
+  decimal is still not checked.
+
+Both fixes have a loop test that fails without the fix (checked by turning the fix off).
+
+Not run: the link was never made to lose frames in this step, so the resend paths are still
+untested (BUGS.md S4).
+
+Next is step 5: the sintranx adapter.
 
 ## 6. Not known yet
 
