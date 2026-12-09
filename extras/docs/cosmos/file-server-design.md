@@ -319,6 +319,17 @@ Not measured here: the 42-byte directory entry, the user-by-number request, the 
 reply of a read, create, delete, rename, other block sizes, and overwriting a file that exists
 (our client has no create, delete or rename operation).
 
+Report from ndinsight on the 64-byte object entry (9 December 2026; their words, NOT checked
+here; from their on-disk format notes, checked by them against a real pack, not from the server
+code): bytes 60 to 63 are the file pointer, whose top 2 bits are the pointer type (0x40000000 is
+indexed, so 400078DA is an indexed file and 000078DA has type 0, both page id 0x78DA); bit 15 of
+the first word means "in use" and is the only bit they marked verified, the meaning of the other
+bits (our 0x9000 and 0xA000) is open; byte 32 is the main directory index of the last reserving
+user, 33 that user's index, 34 the owner's user index, 36 to 37 the current open count, 56 to 59
+the bytes in file minus one. Not known to them: whether the server sends the disk entry unchanged
+or sets bits while a file is open (which could explain 8000, 9000 and A000 on one file), and the
+file-information header (90 vs 93), the device word 0240 and 45F0 vs 45F1.
+
 Where the steps stand (9 December 2026): steps 1 to 4 are done. Step 5: sintranx's adapter in
 ndmonlib exists and runs on libxmsg (their report, not checked here); the capture of a real
 SINTRAN file server for what the five captures do not show is still to do (BUGS.md S3), and
