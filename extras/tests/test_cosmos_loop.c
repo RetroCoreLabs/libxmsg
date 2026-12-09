@@ -525,6 +525,62 @@ static void a_refused_frame_is_sent_again(void)
     take_down();
 }
 
+/* One step like step(), but the frame the server's node has just sent is refused with XENSE
+ * before the other node's acknowledgement is read. The pair delivers at once, so a step that
+ * goes on as usual would acknowledge the frame in the same step. Returns true when a frame
+ * was refused. */
+static bool step_and_refuse_the_frame_just_sent(void)
+{
+    FaServerXmsgPort *p;
+    bool refused = false;
+
+    s_now++;
+    xmsg_node_tick(&s_a, s_now);
+    xmsg_node_tick(&s_b, s_now);
+    p = port_with_a_frame_out();
+    if (p != NULL)
+    {
+        p->base.ops->on_error(&p->base, XMSG_XE_XENSE, p->inflight_flags1);
+        refused = true;
+    }
+    feed(&s_a, 0);
+    feed(&s_b, 1);
+    release_held();
+    return refused;
+}
+
+/* The frame is refused with XENSE again and again. The connector sends it again
+ * FA_SERVER_XMSG_XENSE_TRIES times and then gives it up and counts it, so a peer that never
+ * accepts a count cannot hold the port for ever (BUGS.md S4). What the client does afterwards
+ * is not asserted here: the data message is gone, so the read cannot finish by itself. */
+static void a_frame_refused_again_and_again_is_given_up(void)
+{
+    unsigned refusals = 0;
+    unsigned guard = 0;
+
+    bring_up(false, NULL);
+    pattern(s_content, 9000u, 25u);
+    CHECK(store_add("GIVEUP:DATA", s_content, 9000u) >= 0);
+    client_init(0, 2);
+    read_one(0, "GIVEUP:DATA");
+    while (s_srv.stats.frames_out < 4u && s_sink[0].done_calls == 0 && s_now < 20000u)
+    {
+        step();
+    }
+    while (refusals <= FA_SERVER_XMSG_XENSE_TRIES && guard++ < 2000u)
+    {
+        CHECK_EQ(s_srv.stats.given_up, 0u); /* not before the last refusal */
+        if (step_and_refuse_the_frame_just_sent())
+        {
+            refusals++;
+        }
+    }
+    CHECK_EQ(refusals, FA_SERVER_XMSG_XENSE_TRIES + 1u);
+    CHECK_EQ(s_srv.stats.resends, FA_SERVER_XMSG_XENSE_TRIES);
+    CHECK_EQ(s_srv.stats.given_up, 1u);
+    take_down();
+}
+
 /* An idle port: attached, nothing out and nothing queued. */
 static FaServerXmsgPort *port_that_is_idle(void)
 {
@@ -880,6 +936,7 @@ int main(void)
     a_late_acknowledgement_makes_the_server_send_again();
     a_refused_frame_is_sent_again();
     a_stale_data_message_is_dropped_not_sent();
+    a_frame_refused_again_and_again_is_given_up();
     a_file_is_read_whole(false, &lossy);
     a_file_written_reads_back(false, &lossy);
 

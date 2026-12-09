@@ -174,8 +174,10 @@ resend counter moves from 0 and the file comes whole; with the timeout resend sw
 fails. **The XENSE path has a test since 9 December 2026**
 (`a_refused_frame_is_sent_again`): our own node never sends XENSE, so the test hands the
 refusal to the port the way the node does (as test_tad_asker.c does for the asker); the frame goes
-again and the file comes whole, and it fails with that branch broken. Not covered: a real XENSE
-datagram arriving through the node, and the give-up after `FA_SERVER_XMSG_XENSE_TRIES` refusals.
+again and the file comes whole, and it fails with that branch broken. The give-up after
+`FA_SERVER_XMSG_XENSE_TRIES` refusals of one frame also has a test
+(`a_frame_refused_again_and_again_is_given_up`; it fails with the limit removed). Not covered: a
+real XENSE datagram arriving through the node.
 **The stale data message has a test since 9 December 2026**
 (`a_stale_data_message_is_dropped_not_sent`): the loop does not produce the natural cause (an
 answer repeated for a repeated request), so the test puts a message for a request the seat is
