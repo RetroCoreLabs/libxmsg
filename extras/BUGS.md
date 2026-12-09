@@ -141,6 +141,21 @@ operations, so they are not to be mapped to request types yet.
 **Why it is open:** a reply that has not been seen from a real server would be a guess. What to
 do: capture each from SINTRAN's own file server on nd100x (design step 5), one at a time.
 
+## S5 - the real server goes quiet in the middle of a long listing
+
+**Where:** `src/libcosmos/fa/fa_client.c`, listing with `ND100X_FA_LIST=""` (test_nd100x_fa).
+
+**What (measured 9 December 2026, private copy of D100, four runs, raw traces read frame by frame):**
+the listing of all files stops before the end: after 61, 222, 130 and 114 entries (run 2 of 4 was
+the one with no delay; two runs had a 40 ms wait before every write, no better). Every time the last
+frames are the same: our next request goes out, the machine acknowledges it (its short ack arrives),
+and no reply ever follows; after 120 s the client gives up. The machine's console log shows nothing
+at that moment. An earlier listing of the real D100 gave all 255 entries.
+
+**Why it is open:** the cause is not known. NOT VALIDATED guesses: the machine copy is slow or busy; a
+request the server cannot answer; our request bytes at that entry differ. Next: decode the request
+that got no reply (which entry, which bytes) and compare it with the requests that were answered.
+
 ## S4 - the server's resending is not tested, and a repeat during a write is not handled
 
 **Where:** `src/libcosmos/fa/fa_server.c`, `fa_server_message()` and `handle_request()`;
