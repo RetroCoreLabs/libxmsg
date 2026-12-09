@@ -146,8 +146,8 @@ do: capture each from SINTRAN's own file server on nd100x (design step 5), one a
 **Where:** `src/libcosmos/fa/fa_client.c`, listing with `ND100X_FA_LIST=""` (test_nd100x_fa).
 
 **What (measured 9 December 2026, private copy of D100, four runs, raw traces read frame by frame):**
-the listing of all files stops before the end: after 61, 222, 130 and 114 entries (run 2 of 4 was
-the one with no delay; two runs had a 40 ms wait before every write, no better). Every time the last
+the listing of all files stops before the end: after 61 and 222 entries (no delay), then 130 and 114
+entries (a 40 ms wait before every write; no better). Every time the last
 frames are the same: our next request goes out, the machine acknowledges it (its short ack arrives),
 and no reply ever follows; after 120 s the client gives up. The machine's console log shows nothing
 at that moment. An earlier listing of the real D100 gave all 255 entries.
