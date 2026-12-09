@@ -415,6 +415,32 @@ def write_header_page(path, text, items, includes, used_by, out_docs):
     return purpose, funcs
 
 
+def inline_diagrams(docs):
+    """Replace a picture reference to extras/assets/<name>-map.svg by the drawing itself.
+
+    On github.com the Markdown shows the standalone file. On the site the drawing goes into the
+    page, so the site's light/dark switch colours it (the --lx-* variables in extra.css); an
+    image tag could not follow the switch."""
+    sys.path.insert(0, os.path.join(ROOT, 'extras', 'tools'))
+    import gen_diagrams
+    pat = re.compile(r'!\[[^\]]*\]\([^)]*?/([A-Za-z0-9_]+-map)\.svg\)')
+    for dirpath, _, files in os.walk(docs):
+        for fn in files:
+            if not fn.endswith('.md'):
+                continue
+            path = os.path.join(dirpath, fn)
+            with open(path, encoding='utf-8', newline='') as f:
+                text = f.read()
+            if '-map.svg' not in text:
+                continue
+            # Only the pictures the script draws; library-map.svg and others stay images.
+            text = pat.sub(lambda m: ('<div class="lx-diagram" markdown="0">\n' +
+                                      gen_diagrams.render(m.group(1), True) + '</div>\n')
+                           if m.group(1) in gen_diagrams.PICTURES else m.group(0), text)
+            with open(path, 'w', encoding='utf-8', newline='') as f:
+                f.write(text)
+
+
 def main():
     out = os.path.abspath(sys.argv[1] if len(sys.argv) > 1 else os.path.join(ROOT, 'build-site'))
     if os.path.commonpath([out, ROOT]) == ROOT and not os.path.basename(out).startswith('build'):
@@ -441,6 +467,7 @@ def main():
         dest = os.path.join(docs, p)
         os.makedirs(os.path.dirname(dest), exist_ok=True)
         shutil.copyfile(os.path.join(ROOT, p), dest)
+    inline_diagrams(docs)
     for f in ('extra.css', 'mermaid-init.js'):
         shutil.copyfile(os.path.join(ROOT, 'extras/docs-site', f), os.path.join(docs, 'assets', f))
 
@@ -514,8 +541,16 @@ def main():
          'nav:',
          '  - Home: index.md',
          '  - API index: api/index.md']
+    lib_order = ['architecture', 'libhdlc', 'libxmsg', 'libxmsg_tcp', 'libcosmos', 'client-recipes',
+                 'server-recipes']
+    lib_pages = [p for n in lib_order for p in guides if p == 'extras/docs/libraries/%s.md' % n]
+    if lib_pages:
+        y.append('  - Libraries:')
+        for p in lib_pages:
+            y.append('      - %s' % p)
     guide_pages = [p for p in guides
-                   if p.startswith('extras/docs/') and not p.endswith('/README.md')
+                   if p.startswith('extras/docs/') and not p.startswith('extras/docs/libraries/')
+                   and not p.endswith('/README.md')
                    or p == 'extras/docs/libhdlc/README.md']
     if guide_pages:
         y.append('  - Guides:')

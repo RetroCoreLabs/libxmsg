@@ -53,3 +53,46 @@
 [data-md-color-scheme="slate"] .md-search-result__meta {
   color: rgba(226, 228, 233, 0.75);
 }
+
+/* The library pictures (extras/tools/gen_diagrams.py) are put into the page as inline SVG, so the
+ * site's own light/dark switch colours them. The filled boxes keep their colours in both schemes;
+ * only text, lines and card bodies change. */
+.md-typeset .lx-diagram {
+  margin: 1.2em 0;
+  overflow-x: auto;
+  --lx-fg: #1f2937;
+  --lx-dim: #475569;
+  --lx-line: #64748b;
+  --lx-bg: #ffffff;
+  --lx-card: #f8fafc;
+  --lx-chip: #ffffff;
+}
+[data-md-color-scheme="slate"] .md-typeset .lx-diagram {
+  --lx-fg: #e5e7eb;
+  --lx-dim: #b6c0cf;
+  --lx-line: #94a3b8;
+  --lx-bg: var(--md-default-bg-color);
+  --lx-card: #162033;
+  --lx-chip: #0f172a;
+}
+.md-typeset .lx-diagram svg {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  margin: 0 auto;
+}
+
+/* Wider page: the pictures are drawn 960 px wide and their text is small when the column is the
+ * theme's default 61rem. */
+.md-grid {
+  max-width: 88rem;
+}
+
+/* On a phone the picture would shrink until its text cannot be read, so it keeps a readable
+ * width and scrolls sideways inside its own box. */
+@media (max-width: 60em) {
+  .md-typeset .lx-diagram svg {
+    min-width: 760px;
+    max-width: none;
+  }
+}
