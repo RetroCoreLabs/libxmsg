@@ -479,6 +479,17 @@ read carries two values that could be an amount and a count. What the 4-byte val
 of 2048-byte steps? a request counter?) is not validated: two data messages of 1024 data bytes
 each per request would fit nine requests for 17905 bytes, which is only a count check, not proof.
 
+The 0x64 question, settled by a measurement on ndinsight's private copy of D100 (their report; the
+run was mine, 9 December 2026, one listing against the copy's second HDLC line; it ended with no
+reply because their debugger breakpoint paused the copy): at the test they had found (0x97A4) the 8
+bytes the server tested were 07 E2 00 00 00 02 64 00, message length 12. Those are bytes 22 to 29 of
+our connect letter's body: 07E2, 0000, the client word 0002, and 6400. So the 0x64 test is on the
+header embedded in the CONNECT LETTER, not on a 07F0 request, the contradiction with our captures is
+gone and our body layout is right (their words; I did not see the memory). From the program code, not
+measured: a value other than 0x64 at letter byte 28 gets a 078x reply with 0x82 in place of the 07D2
+confirm. Our codec (fa_server_is_letter) does not read bytes 28 and 29; all five captured letters
+carry 6400 there.
+
 Where the steps stand (9 December 2026): steps 1 to 4 are done. Step 5: sintranx's adapter in
 ndmonlib exists and runs on libxmsg (their report, not checked here); the capture of a real
 SINTRAN file server for what the five captures do not show is still to do (BUGS.md S3), and
