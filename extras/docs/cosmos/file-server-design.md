@@ -283,6 +283,41 @@ Both fixes have a loop test that fails without the fix (checked by turning the f
 Not run: the link was never made to lose frames in this step, so the resend paths are still
 untested (BUGS.md S4).
 
+### 5.5 The real server's directory entries (9 December 2026)
+
+Measured with our client (`test_nd100x_fa`, listing of all of SYSTEM's files) against the real
+COSMOS file server on a private copy of D100: 255 files, result 0, 522 frames each way, no XENSE
+resend. The copy needed TAD (`START-TAD`) and then the COSMOS start file
+(`MODE (PACK-ONE:COSMOS-BASIC)COS-START-E04:MODE,,`), which starts the file server; it ends with
+`SET-UNAVAILABLE`, so `SET-AVAIL` follows in the same session. Words below are as our parser
+reads them from the 64-byte entry (header, access, attributes, device, file pointer):
+
+| Count | Header | Access | Attributes | Device | Pointer |
+|---:|---|---|---|---|---|
+| 103 | 9000 | 04F7 | 0008 | 0000 | 400078DA |
+| 82 | 9000 | 07FF | 0008 | 0000 | 400078DA |
+| 23 | 9000 | 043F | 0008 | 0000 | 400078DA |
+| 11 | 9000 | 04F7 | 0008 | 0000 | 000078DA |
+| 7 | 8000 | 04F7 | 0010 | 0000 | 000078DA |
+| 5 | 9000 | 07FF | 0010 | 0000 | 000078DA |
+| 4 | 8000 | 1CFF | 0004 | 03D9 | 000078DA |
+
+(the other 16 combinations occur once to three times each.) What this shows:
+
+- **Header:** 9000 on most entries, 8000 on peripheral entries and on some files of 0 bytes, and **A000 once**: the entry `COSMOS-SPOOLING` (attributes 0002, device
+  03D9, access 04F7). So bit 13 was seen on one entry out of 255; what it means is not known.
+- **Pointer:** 400078DA on 211 entries, all with attributes bit 0008 (indexed); 000078DA on the
+  other 44; the low half 78DA is the same on all 255. **Exception to "the top bits repeat the
+  attributes":** 15 entries have attributes 0008 and pointer 000078DA (for example the first of
+  three entries named `RCVER:DATA`, which has 0 bytes). NDInsight's earlier statement that the two
+  never disagree does not hold on this machine.
+- **Byte counts:** 0 appears with header 8000 and with 9000; the peripheral files (TERMINAL,
+  FLOPPY-1, COSMOS-SPOOLING) show 1 byte.
+
+Not measured here: the 42-byte directory entry, the user-by-number request, the file-information
+reply of a read, create, delete, rename, other block sizes, and overwriting a file that exists
+(our client has no create, delete or rename operation).
+
 Next is step 5: the sintranx adapter.
 
 ## 6. Not known yet

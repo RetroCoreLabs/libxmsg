@@ -93,6 +93,12 @@ static void on_entry(void *ctx, const FaFileEntry *e)
         printf("  created %04u-%02u-%02u %02u:%02u", (unsigned)d.year, (unsigned)d.month,
                (unsigned)d.day, (unsigned)d.hour, (unsigned)d.minute);
     }
+    /* The raw words of the 64-byte entry, to compare with another server's (design doc 5.5). */
+    printf("\n    header %04X access %04X attributes %04X device %04X pointer %08X next %u prev %u"
+           " owner %u slot %u",
+           (unsigned)e->header, (unsigned)e->access, (unsigned)e->attributes, (unsigned)e->device,
+           (unsigned)e->file_pointer, (unsigned)e->next_version, (unsigned)e->prev_version,
+           (unsigned)e->owner_index, (unsigned)e->slot);
     printf("\n");
 }
 
