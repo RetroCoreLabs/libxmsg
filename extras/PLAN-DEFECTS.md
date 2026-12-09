@@ -47,4 +47,4 @@ L-PICO: RC422Dev confirms `spsc_ring` on the board.
 ## 5. Not defects, but still open
 
 - Step 6 of the file server: the board version (XMSGGW).
-- The library documentation: pushed in commit b9d5806; the live pages and logo to be fetched.
+- The library documentation: pushed in commit b9d5806 and checked on the live site.

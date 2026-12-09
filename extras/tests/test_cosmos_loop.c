@@ -327,6 +327,26 @@ static void run_until_done(unsigned clients, uint32_t limit)
                (unsigned)s_b.stats.acks_received, (unsigned)s_srv.stats.frames_out,
                (unsigned)s_srv.server.stats.letters, (unsigned)s_srv.stats.resends);
     }
+    for (i = 0; i < clients; i++)
+    {
+        if (s_sink[i].done_calls != 0 && s_sink[i].result == XMSG_ETIMEDOUT)
+        {
+            /* BUGS.md T1: a client gave up with "no answer". Say what each link did, so a failure
+             * on a CI runner shows whether the link lost frames or the file server did. */
+            printf("  CLIENT %u TIMED OUT at %u ms (%s); client link %s: in %u out %u retrans %u "
+                   "t1 %u rej %u/%u dup %u; server link %s: in %u out %u retrans %u t1 %u rej "
+                   "%u/%u dup %u%s",
+                   i, (unsigned)s_now, s_tcp ? "tcp" : "memory", lapb_state_name(s_a.lapb.state),
+                   (unsigned)s_a.lapb.stats.frames_in, (unsigned)s_a.lapb.stats.frames_out,
+                   (unsigned)s_a.lapb.stats.retransmissions, (unsigned)s_a.lapb.stats.t1_timeouts,
+                   (unsigned)s_a.lapb.stats.rej_sent, (unsigned)s_a.lapb.stats.rej_received,
+                   (unsigned)s_a.lapb.stats.duplicates, lapb_state_name(s_b.lapb.state),
+                   (unsigned)s_b.lapb.stats.frames_in, (unsigned)s_b.lapb.stats.frames_out,
+                   (unsigned)s_b.lapb.stats.retransmissions, (unsigned)s_b.lapb.stats.t1_timeouts,
+                   (unsigned)s_b.lapb.stats.rej_sent, (unsigned)s_b.lapb.stats.rej_received,
+                   (unsigned)s_b.lapb.stats.duplicates, "\n");
+        }
+    }
     /* A little longer: the server's close is acknowledged and its port detached. */
     for (i = 0; i < 300u; i++)
     {

@@ -256,6 +256,16 @@ failed the same way: `cosmos_loop` result -6, `session_ends` 0, a seat and a por
 was skipped on that run because the plain Test step had failed first; it now runs with `if: always()`,
 and a timeout prints a `STALL` line with both nodes' state and the server's counts.
 
+**Third and fourth failures, 9 December 2026 (commits b18ab0e and 3d7cc19, macOS only):** the repeat
+step ran for the first time and failed on run 6 of 200 (a client timed out with -6 after reading 0 of
+7000 bytes; the other time 2048 of 5000). Both failing cases are ones that also run over real loopback
+sockets (`a_file_written_reads_back`, `a_file_is_read_whole`); the in-memory variants have no timing and
+cannot flake. So the rate on macOS is high, not rare. NOT shown: why. One idea, that the simulated clock
+runs while real bytes are late, was tried (2 ms real sleep every 7th step) and did not fail on Windows,
+nor did 1,800 runs under 12 parallel loops. The test now prints a `CLIENT n TIMED OUT` line with both
+links' counts (frames, retransmissions, T1 timeouts, REJ, duplicates); it has compiled and passed but has
+not yet printed on a real failure. Next: read that line from the next macOS failure.
+
 **Why it is open:** the cause is not known. The TCP cases advance a made-up clock one step per
 loop while the bytes travel through a real socket, so how late a read arrives on a busy runner
 may matter; that is a GUESS, NOT VALIDATED. The macOS job now repeats the whole
