@@ -330,6 +330,51 @@ the bytes in file minus one. Not known to them: whether the server sends the dis
 or sets bits while a file is open (which could explain 8000, 9000 and A000 on one file), and the
 file-information header (90 vs 93), the device word 0240 and 45F0 vs 45F1.
 
+### 5.6 What RetroIO has for COSMOS (retroio's report, 9 December 2026)
+
+Everything below is retroio's answer from a read of its own code (paths relative to RetroIO's
+`src/`). I have NOT checked the file and line citations, except the short-acknowledgement record
+(BUGS.md line 121 and `FaClientConversation.cs:298`, which I read). "Tested" means an in-memory
+unit test exists; whether a live test passed recently is unverified.
+
+- **Server:** exists, `FaServer` in `RetroIO.Protocols.Xmsg.Servers/src/Fa/FaServer.cs`, name
+  `*FA-SERVER`, logical port 4. **Off by default** (`FileServerEnabled` has no default; RetroServer's
+  help says "default false"). Tested: reserve, release, open, close, read, write, change file entry,
+  and parts of 12 (directory walk, set end of file). Not tested: set block size (the value is only
+  stored), create, delete, file information. Operations 1 and 13 are refused as not supported; there
+  is no rename. (Its class comment says 4 is refused, but the code serves it.) This corrects the
+  line above that says its file server "works" without saying which operations.
+- **Client:** exists, `CosmosFileSource` (`Xmsg.Hosting/src/FileSources/CosmosFileSource.cs`): list,
+  one entry, read, write, delete; rename, folders and property changes are refused. File information
+  is never sent; file facts come from the listing. Live tests only on D100 over HDLC (list, a
+  cancelled listing, a cancelled write, write/read/delete, an empty file); none on D102.
+- **Ethernet:** `RetroIO.Protocols.Xmsg.Ethernet` (TCP, UDP, loopback and pcap backends) and
+  `RetroIO.Protocols.Xmsg.Hub` (hub on TCP 5010, pcap writer); conformance tests replay captures;
+  D102 listed our server's files through the hub; the client over Ethernet has never run against a
+  machine. Nothing specific to ENNS0/LANCE found, but the search was not deep.
+- **Other:** TAD asker (break strategies 2 to 6 and 8 not done), XROUT names, routing across
+  machines (in-memory tests only), a sync daemon.
+- **Byte after the apostrophe:** thrown away. Read versus write comes from field 3 only (`F2 0003 92
+  0001` means write; marked INFERRED). `(PACK:USER)NAME` goes to that user's folder; a pack with
+  security refuses a wrong password with 48; an unknown user or pack gets 39.
+- **Token:** always a fixed 0x9081 (0x909E was seen in a create capture); the last data message
+  carries 0x0001. Their comment says the meaning is unknown.
+- **Short acknowledgement counter:** starts at 1, steps (n+1) and 0x7F, so bit 7 is never set;
+  RetroIO's BUGS.md says D100's own server went 7E 7F 00 01 in a live listing on 1 December 2026.
+  I have not read the raw capture. Our client and server still count as an 8-bit number (C2, S2).
+- **Conversation numbers:** start at 0x0042 (inferred), wrap after 0x00FF (a choice, not measured);
+  a repeated letter gets the same number; a new Flags 1 from the same port starts a new
+  conversation (measured); with all 10 seats taken the connect is only logged and nothing is sent.
+- **Resend:** the server never resends by itself (only LAPB T1). A repeated request with the same
+  Flags 1 gets the stored reply again without running the operation (tested for the walk only).
+  While a write waits for its data, anything a full block long is taken as data with no repeat
+  check, so a repeated data message would be written twice; a repeated write request restarts the
+  byte count. Both from reading the code, untested.
+- **Measured on D100:** 12,690 bytes read and written through their server; error numbers 39, 48,
+  73, 70 and 56; D100's own server ends a walk early with `0788 ... 002C`; after RetroIO's restart
+  D100 reused an old connection number. Not measured: other block sizes, overwriting a file, an open
+  without a reserve, a real server refusing a write-protected pack.
+
 Where the steps stand (9 December 2026): steps 1 to 4 are done. Step 5: sintranx's adapter in
 ndmonlib exists and runs on libxmsg (their report, not checked here); the capture of a real
 SINTRAN file server for what the five captures do not show is still to do (BUGS.md S3), and

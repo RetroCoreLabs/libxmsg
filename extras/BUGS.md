@@ -54,6 +54,9 @@ show 0x0F19 is the scanner used for a file-access open, have not ruled out other
 byte, and say where the client gets the byte is a client-side question. The access codes 0 to 9
 of SINTRAN's open call (MON 50) do not match these bytes.
 
+**Report from retroio (9 December 2026, NOT checked here):** RetroIO's server throws the byte away
+and takes read or write from field 3 only (design document 5.6).
+
 **Why it is open:** what the character means, and whether a server ever looks at it, is not
 known. What to do: find where the SINTRAN FA client (COSMOS) builds the open request, or capture
 the same file opened twice from two programs.
@@ -67,6 +70,11 @@ clear. A read of N blocks sends about 3N + 6 of them, so a file over about 80 KB
 reaches 0x80. The captures stop at 0x21. libcosmos counts on as an 8-bit number (as RetroIO's
 `FaClientConversation.NextAckCounter` does), so 0x80 and up go out with bit 7 set and the count
 wraps from 0xFF to 0x00.
+
+**Report from retroio (NOT checked here):** RetroIO changed its client and server to count
+7E 7F 00 01 (bit 7 never set) because D100's own server did so in a live listing on 1 December
+2026 (their BUGS.md line 121). That is D100's SERVER counter; what a real CLIENT sends past 127
+is not reported. To validate: read the raw capture of that listing.
 
 **Why it is open:** no capture of a transfer that long. What to do: capture a real client
 reading a file of 100 KB or more and read the counter of its 128th short ack.
@@ -82,6 +90,10 @@ a confirm carrying 0E02 (the xmsg-decode notes, not checked here); what a real s
 its count grows, and
 what it answers when it has no free seat, is not known.
 
+**Report from retroio (NOT checked here):** RetroIO numbers from 0x0042 and wraps after 0x00FF (a
+choice); with every seat taken it only logs and sends nothing (its known gap); D100 failed on
+0x0E02. Same silence as ours, so this is no measurement of a real server.
+
 **Why it is open:** no capture of a server with many conversations behind it or with every seat
 taken. What to do: on nd100x, open more file-access conversations to one SINTRAN than it has
 seats, and capture the answers and the numbers.
@@ -93,6 +105,10 @@ seats, and capture the answers and the numbers.
 **What:** the same question as C2 from the server's side: the count of short acks goes up by
 one per message received and is sent as an 8-bit number, so past 0x7F it has bit 7 set. The
 captures stop at 0x36 (the listing).
+
+**Report from retroio (NOT checked here):** D100's own server went 7E 7F 00 01 in a live listing
+on 1 December 2026, which would make our 8-bit count wrong past 0x7F (see C2). Not changed until
+the raw capture is read.
 
 **Why it is open:** as C2. What to do: capture a real server answering a transfer of more than
 about 40 blocks.
