@@ -700,6 +700,120 @@ static void a_repeated_request_gets_the_same_answer_and_no_storage_call(void)
     }
 }
 
+/* The write capture up to and with the write request (event 14): letter, reserve, open, set block
+ * size, then the write of block 0. Events 15 and 17 are the block's two data messages. */
+static void write_up_to_the_request(void)
+{
+    server_start(&k_write);
+    s_pending = false;
+    feed(0);
+    feed(2);
+    feed(6);
+    feed(10);
+    feed(14);
+}
+
+/* BUGS.md S4. A data message the client sends again (it did not see our ack) must not be taken
+ * as the block's next half: the write would run on the first half twice. The ack is sent again
+ * and nothing else changes. What a real server answers is NOT measured; the same ack again is
+ * the choice that changes nothing, as for a repeated request. */
+static void a_repeated_first_data_message_is_not_taken_as_the_second_half(void)
+{
+    unsigned jobs;
+
+    write_up_to_the_request();
+    feed(15);
+    sent_clear();
+    feed(15); /* again */
+    CHECK_EQ(s_server.stats.repeats, 1);
+    CHECK_EQ(s_server.stats.malformed, 0);
+    CHECK_EQ(sent_count(), 1); /* the ack again */
+    jobs = s_jobs;
+    feed(17); /* the real second half */
+    CHECK_EQ(s_jobs, jobs + 1u);
+    CHECK_EQ(s_server.stats.malformed, 0);
+    CHECK_EQ(s_next_block, 1u); /* storage_answer checked both halves against the capture */
+}
+
+/* The write request sent again while the server waits for the block's data: the byte count must
+ * not restart and the data already taken must stay. */
+static void a_repeated_write_request_while_waiting_for_data_changes_nothing(void)
+{
+    unsigned jobs;
+
+    write_up_to_the_request();
+    feed(15);
+    sent_clear();
+    jobs = s_jobs;
+    feed(14); /* the write request again */
+    CHECK_EQ(s_server.stats.repeats, 1);
+    CHECK_EQ(s_server.stats.malformed, 0);
+    CHECK_EQ(s_jobs, jobs);
+    CHECK_EQ(sent_count(), 1); /* the ack again */
+    feed(17);
+    CHECK_EQ(s_jobs, jobs + 1u);
+    CHECK_EQ(s_server.stats.malformed, 0);
+    CHECK_EQ(s_next_block, 1u);
+}
+
+/* The second data message sent again after the write has started (the ack was lost): no second
+ * write, the ack again. */
+static void a_repeated_second_data_message_does_not_write_again(void)
+{
+    unsigned jobs;
+
+    write_up_to_the_request();
+    feed(15);
+    feed(17);
+    jobs = s_jobs;
+    sent_clear();
+    feed(17);
+    CHECK_EQ(s_jobs, jobs);
+    CHECK_EQ(s_server.stats.repeats, 1);
+    CHECK_EQ(s_server.stats.malformed, 0);
+    CHECK_EQ(sent_count(), 1);
+}
+
+/* A request sent again while its job is still out (a slow card): the ack again, no second job,
+ * and the one answer still comes when the job is done. */
+static void a_repeated_request_while_the_job_is_out_gets_the_ack_again(void)
+{
+    unsigned jobs;
+
+    static const size_t up_to[] = {0, 2, 6, 10, 14};
+    size_t k;
+
+    server_start(&k_read);
+    s_pending = true;
+    for (k = 0; k < sizeof up_to / sizeof up_to[0]; k++)
+    {
+        feed(up_to[k]);
+        if (s_held != NULL) /* every earlier request is answered before the next one */
+        {
+            FaServerJob *job = s_held;
+            s_held = NULL;
+            fa_server_job_done(&s_server, job);
+        }
+    }
+    sent_clear();
+    feed(18); /* the block read: the job is held */
+    CHECK(s_held != NULL);
+    CHECK_EQ(sent_count(), 1); /* the ack only */
+    jobs = s_jobs;
+    feed(18);
+    CHECK_EQ(s_jobs, jobs);
+    CHECK_EQ(s_server.stats.repeats, 1);
+    CHECK_EQ(s_server.stats.malformed, 0);
+    CHECK_EQ(sent_count(), 2); /* the ack again */
+    {
+        FaServerJob *job = s_held;
+        s_held = NULL;
+        fa_server_job_done(&s_server, job);
+    }
+    CHECK_EQ(sent_count(), 5); /* two acks, the reply and the two data messages */
+    s_pending = false;
+}
+
 static void a_full_server_takes_no_more_letters(void)
 {
     uint8_t body[MAX_BODY];
@@ -756,6 +870,10 @@ int main(void)
     slow_storage_gives_the_same_messages();
     a_repeated_letter_gets_the_same_confirm_and_no_new_seat();
     a_repeated_request_gets_the_same_answer_and_no_storage_call();
+    a_repeated_first_data_message_is_not_taken_as_the_second_half();
+    a_repeated_write_request_while_waiting_for_data_changes_nothing();
+    a_repeated_second_data_message_does_not_write_again();
+    a_repeated_request_while_the_job_is_out_gets_the_ack_again();
     a_full_server_takes_no_more_letters();
     an_unknown_request_is_acknowledged_counted_and_not_answered();
     a_message_for_no_conversation_is_counted();

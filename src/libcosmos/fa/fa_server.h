@@ -152,6 +152,13 @@ typedef struct FaServerSeat
     size_t last_reply_len;
     uint8_t last_data_counter[2]; /**< counter bytes of the two data messages, 0 when none */
 
+    /* The data messages of the block being written: which have been taken, their counter bytes
+     * and the ack sent for each, so a data message sent again (the ack was not seen) gets the
+     * same ack and is not taken as the block's other half. Cleared by every new request. */
+    uint8_t data_taken;      /**< bit 0: first half taken, bit 1: second half taken */
+    uint8_t data_counter[2]; /**< the counter byte of each half taken */
+    uint8_t data_ack[2][FA_ENVELOPE_SIZE];
+
     FaServerJob job;
     uint8_t block[FA_BLOCK_SIZE];
 } FaServerSeat;
@@ -159,11 +166,11 @@ typedef struct FaServerSeat
 /** Counts, for tests and for a program's status page. */
 typedef struct FaServerStats
 {
-    uint32_t letters;              /**< connect letters accepted */
-    uint32_t letters_again;        /**< a letter repeated for a conversation that exists */
-    uint32_t refused_full;         /**< letters dropped: every seat taken */
-    uint32_t requests;             /**< requests answered */
-    uint32_t repeats;              /**< requests repeated, answered again */
+    uint32_t letters;       /**< connect letters accepted */
+    uint32_t letters_again; /**< a letter repeated for a conversation that exists */
+    uint32_t refused_full;  /**< letters dropped: every seat taken */
+    uint32_t requests;      /**< requests answered */
+    uint32_t repeats;       /**< requests or data messages repeated, handled without a new job */
     uint32_t unknown_conversation; /**< messages for no conversation we have */
     uint32_t unsupported;          /**< requests acknowledged but not answered (not implemented) */
     uint32_t malformed;            /**< messages that could not be read */

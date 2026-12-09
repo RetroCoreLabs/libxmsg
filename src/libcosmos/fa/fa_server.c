@@ -669,7 +669,19 @@ static void handle_request(FaServer *s, FaServerSeat *seat, const uint8_t *body,
     }
     if (seat->busy || seat->write_halves != 0u)
     {
-        /* A new request while the last one is being worked on. */
+        /* The request being worked on, sent again (the client did not see our ack, or is
+         * impatient with a slow job): the ack again, nothing else. The job is not started a
+         * second time, and a write waiting for its data keeps what it has taken. What a real
+         * server does is NOT measured (BUGS.md S4); the same ack is the choice that changes
+         * nothing. */
+        if (!seat->answered && r.op == seat->op && r.seq == seat->seq &&
+            r.env.counter == seat->req_counter)
+        {
+            s->stats.repeats++;
+            send_body(s, seat, seat->last_ack, sizeof seat->last_ack);
+            return;
+        }
+        /* A different request while the last one is being worked on. */
         s->stats.malformed++;
         return;
     }
@@ -680,6 +692,7 @@ static void handle_request(FaServer *s, FaServerSeat *seat, const uint8_t *body,
     seat->answered = false;
     seat->last_data_counter[0] = 0;
     seat->last_data_counter[1] = 0;
+    seat->data_taken = 0;
 
     job = new_job(seat);
     switch (r.op)
@@ -750,6 +763,22 @@ static void handle_request(FaServer *s, FaServerSeat *seat, const uint8_t *body,
     }
 }
 
+/* True when a data message with this counter byte is one of the block's halves already taken. */
+static bool data_message_sent_again(const FaServerSeat *seat, uint8_t counter, unsigned *half)
+{
+    unsigned h;
+
+    for (h = 0; h < 2u; h++)
+    {
+        if ((seat->data_taken & (1u << h)) != 0u && seat->data_counter[h] == counter)
+        {
+            *half = h;
+            return true;
+        }
+    }
+    return false;
+}
+
 /* A data message of a block the client writes (write capture: the write request, then two
  * 1032-byte messages, each acknowledged, then our reply). */
 static void handle_write_data(FaServer *s, FaServerSeat *seat, const uint8_t *body)
@@ -757,7 +786,9 @@ static void handle_write_data(FaServer *s, FaServerSeat *seat, const uint8_t *bo
     unsigned half = seat->write_halves - 1u;
 
     memcpy(seat->block + (size_t)half * FA_DATA_BYTES, body + FA_ENVELOPE_SIZE, FA_DATA_BYTES);
-    send_ack(s, seat, NULL);
+    seat->data_counter[half] = body[4]; /* the envelope's counter byte */
+    seat->data_taken = (uint8_t)(seat->data_taken | (1u << half));
+    send_ack(s, seat, seat->data_ack[half]);
     if (half == 0u)
     {
         seat->write_halves = 2u;
@@ -885,6 +916,7 @@ void fa_server_message(FaServer *s, const uint8_t *body, size_t len)
 {
     FaEnvelope e;
     FaServerSeat *seat;
+    unsigned half = 0;
 
     if (s == NULL || !fa_envelope_parse(body, len, &e))
     {
@@ -917,7 +949,14 @@ void fa_server_message(FaServer *s, const uint8_t *body, size_t len)
         start_job(s, seat, FA_JOB_SESSION_END);
         break;
     case FA_TYPE_REQUEST:
-        if (seat->write_halves != 0u && len == FA_DATA_MESSAGE_SIZE)
+        if (len == FA_DATA_MESSAGE_SIZE && data_message_sent_again(seat, e.counter, &half))
+        {
+            /* A data message of the block being written that was already taken (its ack was
+             * not seen): the same ack again; the block and the write stay as they are. */
+            s->stats.repeats++;
+            send_body(s, seat, seat->data_ack[half], sizeof seat->data_ack[half]);
+        }
+        else if (seat->write_halves != 0u && len == FA_DATA_MESSAGE_SIZE)
         {
             handle_write_data(s, seat, body);
         }

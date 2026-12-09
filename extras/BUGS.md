@@ -157,9 +157,19 @@ and `port_poll_tx()`.
 
 **What:** the client's short acks are read and ignored: when a reply or data message is lost
 above the link, the server waits until the client repeats its request, and then sends the same
-answer again. A request repeated while the server waits for a write's two data messages, or
-while a slow storage job is out, is counted in `stats.malformed` and dropped. How long a real
-server waits before it resends, and whether it resends at all above the link, is not known.
+answer again. How long a real server waits before it resends, and whether it resends at all above the link,
+is not known. **Repeats while the server waits are handled since 9 December 2026** (the server
+side of this item): a request sent again while its job is out or while a write waits for its
+data gets the ack again and nothing else (no second job, the data already taken stays); a data
+message of the block that was already taken gets the ack again and is NOT taken as the block's
+other half. Before this a repeated first data message was stored as the second half and the
+write ran on the first half twice (found by the new test, as retroio guessed for its own
+server). Tests: `a_repeated_first_data_message_is_not_taken_as_the_second_half`,
+`a_repeated_write_request_while_waiting_for_data_changes_nothing`,
+`a_repeated_second_data_message_does_not_write_again` and
+`a_repeated_request_while_the_job_is_out_gets_the_ack_again` in `test_cosmos_server.c`; all four
+failed first. What a real server answers to these repeats is NOT measured: the same ack again is
+the choice that changes nothing.
 
 On a libxmsg node (`src/libcosmos/fa/fa_server_xmsg.c`) the connector sends a frame again
 after XENSE, after a peer restart, or when the node has not reported it delivered within
