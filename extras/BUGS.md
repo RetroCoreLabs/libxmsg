@@ -170,6 +170,10 @@ server). Tests: `a_repeated_first_data_message_is_not_taken_as_the_second_half`,
 `a_repeated_request_while_the_job_is_out_gets_the_ack_again` in `test_cosmos_server.c`; all four
 failed first. What a real server answers to these repeats is NOT measured: the same ack again is
 the choice that changes nothing.
+Report from retroio (9 December 2026, NOT checked here): RetroIO's server had the same defect, fixed
+there with two tests that failed first; it spots a repeat by the datagram's Flags 1, not by the
+envelope counter byte, because it measured that D100 resends a datagram unchanged, Flags 1
+included. How a real server answers a repeat during a write is not measured by them either.
 
 On a libxmsg node (`src/libcosmos/fa/fa_server_xmsg.c`) the connector sends a frame again
 after XENSE, after a peer restart, or when the node has not reported it delivered within
