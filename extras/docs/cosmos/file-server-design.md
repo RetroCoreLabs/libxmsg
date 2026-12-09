@@ -445,6 +445,25 @@ copy is not traced). 0x0240 is 1100 octal, the same word as the directory entry'
 in their device list, "ECC disk controller 1" (by value only). What 45F0 vs 45F1 means, and whether
 the low bit is set while a file is open, is not read. Replay them as captured until the copy is traced.
 
+The 64-byte string of the file-information reply (ndinsight's reading, checked by me against my two
+vectors): it is the file's object entry in its disk layout (ndinsight's layout notes, object-entry.md;
+the server fills it with a get-object-entry call, code path not traced). I extracted the entry of
+PATCH-FILE from the listing vector (fa_list_d100_d102.h) and from the read vector
+(fa_read_d100_d102.h) and compared them. Measured: header word 9000 in the listing, 9303 in the read
+(so "90 vs 93" is this word); name and type bytes equal; device word (bytes 30 and 31) 0000, then
+0240; current open count (bytes 36 and 37) 0000, then 0001; total open count (bytes 38 and 39) 0001,
+then 0002; last read 00000000, then C20812A3; bytes in file minus one 000045F0 in both (so the file
+is 0x45F1 = 17905 bytes, and the 45F1 seen in the read reply is that size not reduced by one);
+file pointer 400078DA, then 40008F82 (both indexed, different block: not explained). In the whole
+listing the other entries show header words 8000, 9000 and A000, device words 0000, 0001, 0002,
+0003, 0005, 0200, 0240 and 03D9, and size 0xFFFFFFFF on entries that are not files with data.
+ndinsight's names for the other fields (version, access, flags, dates, pages) are their notes'
+claims, not checked by me. NOT validated: that opening a file is the only cause of the differences;
+the two captures are nine minutes apart with other traffic between them. For our server: the
+object entry comes from the file's own state, with the open counts, the device word and the header
+bits following our own open state. Plan item: check this on a second file opened and closed under
+a capture.
+
 Where the steps stand (9 December 2026): steps 1 to 4 are done. Step 5: sintranx's adapter in
 ndmonlib exists and runs on libxmsg (their report, not checked here); the capture of a real
 SINTRAN file server for what the five captures do not show is still to do (BUGS.md S3), and
