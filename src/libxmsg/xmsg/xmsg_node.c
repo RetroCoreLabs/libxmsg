@@ -273,7 +273,8 @@ static bool port_is_open(const XmsgNode *n, uint16_t port)
             return true;
         }
     }
-    return false;
+    /* A host with ports of its own (sintranx's ndmonlib) says so before we refuse. */
+    return n->cb.port_open != NULL && n->cb.port_open(n->cb.ctx, port);
 }
 
 /* Record a Flags1 seen from a peer in a small per-peer ring; true when it was already there. */

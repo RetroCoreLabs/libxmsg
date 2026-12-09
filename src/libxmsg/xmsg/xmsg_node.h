@@ -116,6 +116,13 @@ typedef struct XmsgNodeCallbacks
     void (*on_letter)(void *ctx, const XmsgDatagram *dg, uint32_t now_ms);
     /** A data frame no session claimed. */
     void (*unhandled)(void *ctx, const XmsgDatagram *dg);
+    /** Asked, before a data frame is acknowledged, for a local port no session of this node owns:
+     *  is it open in the host? true = acknowledge and pass the frame on as usual; false (or no
+     *  callback) = refuse it with XEIMA when `reject_closed_ports` is on. For a host that keeps
+     *  its own ports (a host with its own XMSG kernel on top of this node). Called from inside
+     *  the node's receive path: answer at once and do not call the node back. Port 0 is never
+     *  asked. */
+    bool (*port_open)(void *ctx, uint16_t port);
 } XmsgNodeCallbacks;
 
 /** A short frame waiting to be sent. */

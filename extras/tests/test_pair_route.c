@@ -109,6 +109,15 @@ static void b_on_letter(void *ctx, const XmsgDatagram *dg, uint32_t now_ms)
     s_letters_b++;
 }
 
+/* The one port the host of node 101 (the node that rejects) says it has open; 0 = none. */
+static uint16_t s_host_port;
+
+static bool host_port_open(void *ctx, uint16_t port)
+{
+    (void)ctx;
+    return s_host_port != 0u && port == s_host_port;
+}
+
 static void node_init(XmsgNode *n, uint16_t node, Store *store, XmsgTransportPort *tp,
                       bool answer_routing)
 {
@@ -128,6 +137,10 @@ static void node_init(XmsgNode *n, uint16_t node, Store *store, XmsgTransportPor
     ports.flags1.load = store_load;
     ports.flags1.save = store_save;
     memset(&cb, 0, sizeof cb);
+    if (node != 100)
+    {
+        cb.port_open = host_port_open;
+    }
     if (node == 100)
     {
         cb.unhandled = b_unhandled;
@@ -456,6 +469,25 @@ static void data_to_a_closed_port_gets_xeima_not_an_ack(void)
     CHECK_EQ(s_b.stats.acks_received - acks_before, 1);
 }
 
+/* sintranx's request: a port the node does not own but its host does is acknowledged and passed
+ * on, not refused. The frame is the same live 7WHO, so this fails if the callback is ignored. */
+static void data_to_a_port_the_host_has_open_is_acknowledged(void)
+{
+    uint8_t live[64];
+    int n = test_hex_to_bytes(LIVE_7WHO_TO_DEAD_PORT, live, sizeof live);
+    CHECK_EQ(n, 34);
+    s_host_port = 0x00EB;
+    uint32_t now = bring_up(true);
+    uint32_t acks_before = s_b.stats.acks_received;
+
+    host_sends(live, (size_t)n, now);
+    (void)run(now, 300);
+    s_host_port = 0;
+    CHECK_EQ(s_a.stats.closed_port_rejects, 0);
+    CHECK_EQ(s_b.stats.errors_in, 0);
+    CHECK_EQ(s_b.stats.acks_received - acks_before, 1);
+}
+
 int main(void)
 {
     printf("[pair_route]\n");
@@ -464,5 +496,6 @@ int main(void)
     walk_times_out_when_the_host_is_silent();
     walk_needs_a_ready_link();
     data_to_a_closed_port_gets_xeima_not_an_ack();
+    data_to_a_port_the_host_has_open_is_acknowledged();
     TEST_DONE();
 }
