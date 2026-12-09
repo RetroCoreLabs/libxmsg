@@ -405,6 +405,13 @@ copied from the disk as far as they can see; their meaning is not known (0240 is
 of the file-information reply, so it may be a device or unit number the server adds: a guess). They
 have not read the server code that builds the reply or the user-name-by-number reply.
 
+The user-name-by-number reply (one sample, the listing capture): its 16-byte string is "SYSTEM'" and
+then 40 00 00 50 41 43 4B 2D 4F. Positions 7 to 15 of the directory entry before it hold the same
+nine bytes (I compared the two hex strings myself: equal). So the tail after the apostrophe is what
+the earlier reply left in a reused buffer, and the server sends a fixed 16 bytes. ndinsight reads
+from this that the bytes after the apostrophe carry no meaning (their inference; one sample, and
+that the length is always 16 is not validated, the server code is not read).
+
 Where the steps stand (9 December 2026): steps 1 to 4 are done. Step 5: sintranx's adapter in
 ndmonlib exists and runs on libxmsg (their report, not checked here); the capture of a real
 SINTRAN file server for what the five captures do not show is still to do (BUGS.md S3), and
