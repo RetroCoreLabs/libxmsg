@@ -392,6 +392,19 @@ cut short. Status 9 and any other status are not understood yet, and they have n
 the next step (the client's next request, or the server's own loop). "More than two frames" is still
 unanswered.
 
+Report from ndinsight on the 42-byte directory entry (Q3, 9 December 2026; their words, NOT checked
+here): they lined up the entry of the listing capture (pack PACK-ONE, D102, 2026-08-04) against the
+master block of a real PACK-ONE disk image in their on-disk format notes (directory-label.md, each
+field marked verified there). Bytes 10 to 25 are the 16-byte pack name ("PACK-ONE'" and zeros),
+26 to 29 the object file pointer (400048FC, indexed, block 18684), 30 to 33 the user file pointer
+(400048FE, indexed, block 18686), 34 to 37 the bit file pointer (00004824, contiguous, block 18468),
+38 to 41 the unreserved pages (0000347E, 13438; their disk image has 00002CA4, which fits a count
+that changes, not validated). The three pointers and the name match their disk byte for byte.
+Bytes 0 to 9 (D001 0240 0000 0540 0000) do not match the disk's extended-info block, so they are not
+copied from the disk as far as they can see; their meaning is not known (0240 is also the device word
+of the file-information reply, so it may be a device or unit number the server adds: a guess). They
+have not read the server code that builds the reply or the user-name-by-number reply.
+
 Where the steps stand (9 December 2026): steps 1 to 4 are done. Step 5: sintranx's adapter in
 ndmonlib exists and runs on libxmsg (their report, not checked here); the capture of a real
 SINTRAN file server for what the five captures do not show is still to do (BUGS.md S3), and
