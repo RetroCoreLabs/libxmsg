@@ -438,6 +438,13 @@ where. The constant 0x0090 appears twice, as a parameter, and whether it is a ta
 validated. The device word 0240 and 45F0 vs 45F1 are not read yet. Keep replaying the captured bytes
 for these fields.
 
+The rest of ndinsight's Q2 report (their words, NOT checked here): byte searches of the server program
+find no word 0x0240, no 0x45F0, and 0x45F1 only at odd byte positions, so the server does not carry
+these values itself; they most likely reach the reply from what SINTRAN returns for the file (the
+copy is not traced). 0x0240 is 1100 octal, the same word as the directory entry's second word and,
+in their device list, "ECC disk controller 1" (by value only). What 45F0 vs 45F1 means, and whether
+the low bit is set while a file is open, is not read. Replay them as captured until the copy is traced.
+
 Where the steps stand (9 December 2026): steps 1 to 4 are done. Step 5: sintranx's adapter in
 ndmonlib exists and runs on libxmsg (their report, not checked here); the capture of a real
 SINTRAN file server for what the five captures do not show is still to do (BUGS.md S3), and
