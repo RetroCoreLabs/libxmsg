@@ -247,47 +247,6 @@ does is unknown. What to do: a test that makes the server's node refuse a frame 
 data message; and capture
 a real server with a client that stops acknowledging.
 
-## T1 - cosmos_loop timed out once on macOS, over TCP, and is not understood
-
-**Where:** `extras/tests/test_cosmos_loop.c`, the first TCP case (`a_file_is_read_whole(true, NULL)`);
-GitHub build of commit 6c47e5a, job "macOS clang", 9 December 2026.
-
-**What:** the read gave `result = -6` (XMSG_ETIMEDOUT) and 0 bytes, so the link or the first request
-never completed in the time given. The same job passed on the next three pushes (b9d5806, 8453ed0,
-5dd4472) with no change to the code under test, and the test passes on Windows and Linux every run.
-
-**Again on 9 December 2026:** the job "macOS clang" of commit 7240962 (a documentation-only change)
-failed the same way: `cosmos_loop` result -6, `session_ends` 0, a seat and a port left in use. That is
-2 failures in about 8 macOS runs of this test; Windows and Linux have never failed. The repeat step
-was skipped on that run because the plain Test step had failed first; it now runs with `if: always()`,
-and a timeout prints a `STALL` line with both nodes' state and the server's counts.
-
-**Third and fourth failures, 9 December 2026 (commits b18ab0e and 3d7cc19, macOS only):** the repeat
-step ran for the first time and failed on run 6 of 200 (a client timed out with -6 after reading 0 of
-7000 bytes; the other time 2048 of 5000). Both failing cases are ones that also run over real loopback
-sockets (`a_file_written_reads_back`, `a_file_is_read_whole`); the in-memory variants have no timing and
-cannot flake. So the rate on macOS is high, not rare. NOT shown: why. One idea, that the simulated clock
-runs while real bytes are late, was tried (2 ms real sleep every 7th step) and did not fail on Windows,
-nor did 1,800 runs under 12 parallel loops. The test now prints a `CLIENT n TIMED OUT` line with both
-links' counts (frames, retransmissions, T1 timeouts, REJ, duplicates); it has compiled and passed but has
-not yet printed on a real failure. Next: read that line from the next macOS failure.
-
-**Read from the macOS log (job of c48889e, 9 December 2026):** `CLIENT 0 TIMED OUT at 10403 ms (tcp)`:
-both links DISCONNECTED, client 12 and server 11 T1 timeouts, 18 and 20 retransmissions, 4 duplicates on
-the server. That is the link giving up (N2 used up) in simulated time, in the socket variant only. The
-test clock moves 1 ms a step; real socket delivery is not tied to it, so on a slow runner bytes written
-in one step may not be readable for many steps and T1 (50 ms) runs out. Change made: before each step
-the socket variant now waits (real time, at most 2 s) until every byte written has been read, the
-same "delivered before the next step" rule the in-memory pair has. Windows passes as before (200 repeats).
-NOT yet shown to cure macOS: it stays open until the macOS repeat job passes.
-
-**Why it is open:** the cause is not known. The TCP cases advance a made-up clock one step per
-loop while the bytes travel through a real socket, so how late a read arrives on a busy runner
-may matter; that is a GUESS, NOT VALIDATED. The macOS job now repeats the whole
-loop test 200 times (`Repeat the loop test (T1)` in `build.yml`, since 9 December 2026); it has not
-run yet, because GitHub gave no macOS runner on the last push. What to do: read its result; if it
-fails, add a log of the step where the run stalls.
-
 # libhdlc (moved in from RetroCoreLabs/libhdlc, 2026-11-10)
 
 

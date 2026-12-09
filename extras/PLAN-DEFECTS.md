@@ -1,8 +1,7 @@
 # Plan: fix the open defects
 
-**Next:** a real repeated request for the stale data path; and read the result of the macOS repeat
-job for T1 once GitHub gives a macOS runner. Both can be done here, with no machine and no other
-session.
+**Next:** a real repeated request for the stale data path (can be done here); then the captures that
+need a machine or another session (see the table).
 
 Every defect is described in [BUGS.md](BUGS.md). This file holds only the work that fixes them,
 and an item is deleted when its defect is gone from BUGS.md.
@@ -12,7 +11,6 @@ and an item is deleted when its defect is gone from BUGS.md.
 | Defect | Fix | Proof |
 |---|---|---|
 | S4: the stale data path runs only with a message put in by the test; a real XENSE datagram through the node is untried | The restart path now has a test. A count reset from either node gives the restart path and no XENSE, so find a way to put the receiver's count behind the sender's without a restart; then the stale message. | The connector's resend counters move from 0, and the transfer still ends with the right bytes. |
-| T1: cosmos_loop timed out once on macOS over TCP | The CI job now repeats the test 200 times. Read its result; if it fails, log the step where it stalls and fix the cause. | The repeated job passes every time. |
 | C2: client counter past 127 | S2 is done: the real server's count wraps 7E 7F 00 01 (raw trace, 9 December 2026) and ours now does the same. Left: what a real CLIENT sends past 127, which needs a real client (another session's) reading 100 KB or more on a private D100 copy. Our client counter stays as it is until then. |
 | B1: strategy 7 table bit order | Nothing to code until the order is known (see 2). | |
 
