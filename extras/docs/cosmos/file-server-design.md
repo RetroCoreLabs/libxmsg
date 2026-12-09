@@ -412,6 +412,16 @@ the earlier reply left in a reused buffer, and the server sends a fixed 16 bytes
 from this that the bytes after the apostrophe carry no meaning (their inference; one sample, and
 that the length is always 16 is not validated, the server code is not read).
 
+More from ndinsight on the entry's head words (their words, NOT checked here, one sample): W3 = 0x0540
+(2500 octal) matches the Monitor Calls manual's logical device number "Directory entry number 0,
+directory semaphore" (ND-860228.2, p. 614), and our capture asked for directory index 0; W1 = 0x0240
+(1100 octal) matches "ECC disk controller 1, data field" in their device-number table; W0, W2 and W4
+are not known. They say the file server does not build these bytes (none is a constant in its
+program; the kernel's get-directory-entry routine copies all 42 bytes as one block). Matching by
+value only. A reply for directory index 1 would settle it (W3 should then be 0x0542). Both my
+captures (listing and statistics) ask for index 0 only, so I have none; the server answers index 0
+with these bytes as captured.
+
 Where the steps stand (9 December 2026): steps 1 to 4 are done. Step 5: sintranx's adapter in
 ndmonlib exists and runs on libxmsg (their report, not checked here); the capture of a real
 SINTRAN file server for what the five captures do not show is still to do (BUGS.md S3), and

@@ -25,6 +25,7 @@ and an item is deleted when its defect is gone from BUGS.md.
 | C2 and S2: short-ack counter past 127 | Capture a real client reading 100 KB or more, and a real server answering one; read the 128th short ack. |
 | S1: a full server, conversation numbers | Open more file-access conversations to one SINTRAN than it has seats; capture the answers and the numbers. |
 | S3: requests the captures do not show | Capture each from SINTRAN's own file server, one at a time: create, delete, change file entry, rename, another block size, a second open, an open without reserve, overwrite. Then answer them, nothing before. |
+| Directory entry head words | Ask a real SINTRAN server for directory index 1 (and 2) and read W3: ndinsight expects 0x0542 if W3 is the directory entry's device number. Our client has no call for another index. | The reply frames, read in order. |
 | Section 5.5 of the design | Whole raw messages for the directory entries, as sintranx asked. |
 
 ## 3. Needs ndinsight (carving)
