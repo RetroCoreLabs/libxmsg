@@ -424,6 +424,46 @@ static void a_peer_restart_mid_transfer_is_survived(void)
     take_down();
 }
 
+/* Everything the client node writes back is held for longer than the server's acknowledgement
+ * timeout, in the middle of a read. The server's connector has no acknowledgement for the frame
+ * it has out, so it sends the frame again (BUGS.md S4: this path had never run). The file must
+ * still come whole, and the resend counter must show it was the timeout, not a restart or XENSE. */
+static void a_late_acknowledgement_makes_the_server_send_again(void)
+{
+    const TestFaults hold = {0u, 0u, 0u, 0u, true};
+    unsigned i;
+
+    bring_up(false, NULL);
+    s_srv.ack_timeout_ms = 40u; /* shorter than the 5000 ms of a real line, so the test is short */
+    pattern(s_content, 9000u, 22u);
+    CHECK(store_add("LATE:DATA", s_content, 9000u) >= 0);
+    client_init(0, 2);
+    read_one(0, "LATE:DATA");
+    while (s_srv.stats.frames_out < 4u && s_sink[0].done_calls == 0 && s_now < 20000u)
+    {
+        step();
+    }
+    CHECK(s_sink[0].done_calls == 0);
+    CHECK_EQ(s_srv.stats.resends, 0u);
+    test_pair_set_faults(&s_pair, 0, &hold); /* what node 100 writes now waits */
+    for (i = 0; i < 120u; i++)
+    {
+        step();
+    }
+    CHECK(s_srv.stats.resends >= 1u); /* the timeout fired while nothing came back */
+    test_pair_set_faults(&s_pair, 0, NULL);
+    test_pair_release(&s_pair, 0, 0u);
+    run_until_done(1, 60000u);
+    CHECK_EQ(s_b.stats.xense_in, 0u);
+    CHECK_EQ(s_sink[0].done_calls, 1);
+    CHECK_EQ(s_sink[0].result, 0);
+    CHECK_EQ(s_sink[0].got, 9000u);
+    CHECK(!s_sink[0].out_of_order);
+    CHECK(memcmp(s_sink[0].file, s_content, 9000u) == 0);
+    check_all_free();
+    take_down();
+}
+
 /* Written with create, then read back: the same bytes and the length set at the end. */
 static void a_file_written_reads_back(bool tcp, const TestFaults *faults)
 {
@@ -705,6 +745,7 @@ int main(void)
     a_letter_while_a_close_is_in_flight_gets_its_own_port();
     a_slow_store_is_waited_for();
     a_peer_restart_mid_transfer_is_survived();
+    a_late_acknowledgement_makes_the_server_send_again();
     a_file_is_read_whole(false, &lossy);
     a_file_written_reads_back(false, &lossy);
 

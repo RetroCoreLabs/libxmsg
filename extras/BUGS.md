@@ -167,16 +167,19 @@ after XENSE, after a peer restart, or when the node has not reported it delivere
 moved on to another request. **The peer-restart path has a test since 9 December 2026**
 (`a_peer_restart_mid_transfer_is_survived` in `test_cosmos_loop.c`): the client's node resets
 its count in the middle of a read, the connector sends again what was in flight, and the file
-comes whole. **The other three paths (XENSE, no acknowledgement in time, a stale data message)
-have no test.** In design step 3 (8 December 2026) frames were lost and doubled on the
+comes whole. **The no-acknowledgement path has a test since 9 December 2026**
+(`a_late_acknowledgement_makes_the_server_send_again`): everything the client node writes is held
+back for longer than the server's `ack_timeout_ms` (set to 40 ms) in the middle of a read, the
+resend counter moves from 0 and the file comes whole; with the timeout resend switched off the test
+fails. **The other two paths (XENSE, a stale data message) have no test.** In design step 3 (8 December 2026) frames were lost and doubled on the
 in-memory pair both ways, but the link layer (LAPB) put every one back by itself, and the
 connector's counters stayed at 0 in every run. A count reset from either node gave the
 restart path and no XENSE, so XENSE needs another way to be provoked.
 
 **Why it is open:** the XENSE, timeout and stale-data paths are untried, and what a real server
 does is unknown. What to do: a test that makes the server's node refuse a frame with XENSE
-(the receiver's count must be behind the sender's without a restart), one that stops the
-acknowledgements so `ack_timeout_ms` runs out, and one for the stale data message; and capture
+(the receiver's count must be behind the sender's without a restart) and one for the stale
+data message; and capture
 a real server with a client that stops acknowledging.
 
 ## T1 - cosmos_loop timed out once on macOS, over TCP, and is not understood
