@@ -74,7 +74,8 @@ wraps from 0xFF to 0x00.
 **Report from retroio (NOT checked here):** RetroIO changed its client and server to count
 7E 7F 00 01 (bit 7 never set) because D100's own server did so in a live listing on 1 December
 2026 (their BUGS.md line 121). That is D100's SERVER counter; what a real CLIENT sends past 127
-is not reported. To validate: read the raw capture of that listing.
+is not reported. retroio has no raw capture of it (decoded text only, logs not kept), so it needs a fresh
+capture: a long listing on a private D100 copy.
 
 **Why it is open:** no capture of a transfer that long. What to do: capture a real client
 reading a file of 100 KB or more and read the counter of its 128th short ack.

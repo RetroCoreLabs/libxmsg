@@ -361,7 +361,8 @@ unit test exists; whether a live test passed recently is unverified.
   carries 0x0001. Their comment says the meaning is unknown.
 - **Short acknowledgement counter:** starts at 1, steps (n+1) and 0x7F, so bit 7 is never set;
   RetroIO's BUGS.md says D100's own server went 7E 7F 00 01 in a live listing on 1 December 2026.
-  I have not read the raw capture. Our client and server still count as an 8-bit number (C2, S2).
+  retroio has no raw capture of it (decoded text only), and I have not seen one. Our client and
+  server still count as an 8-bit number (C2, S2).
 - **Conversation numbers:** start at 0x0042 (inferred), wrap after 0x00FF (a choice, not measured);
   a repeated letter gets the same number; a new Flags 1 from the same port starts a new
   conversation (measured); with all 10 seats taken the connect is only logged and nothing is sent.
@@ -369,7 +370,8 @@ unit test exists; whether a live test passed recently is unverified.
   Flags 1 gets the stored reply again without running the operation (tested for the walk only).
   While a write waits for its data, anything a full block long is taken as data with no repeat
   check, so a repeated data message would be written twice; a repeated write request restarts the
-  byte count. Both from reading the code, untested.
+  byte count. Both from reading the code; retroio says no test proves either yet and will write
+  one (a guess until a test fails).
 - **Measured on D100:** 12,690 bytes read and written through their server; error numbers 39, 48,
   73, 70 and 56; D100's own server ends a walk early with `0788 ... 002C`; after RetroIO's restart
   D100 reused an old connection number. Not measured: other block sizes, overwriting a file, an open
