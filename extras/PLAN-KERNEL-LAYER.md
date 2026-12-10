@@ -53,6 +53,14 @@ reach-ins behind the table of functions (their steps 1 and 2), and Ronny's go fo
    a kernel for a PC and one for a small board need different ones. Proposed: the same compile-time
    sizes the node already has (`XMSG_MAX_SESSIONS` and friends), no heap.
 
+Answers from nd-lang, 10 December 2026 (relayed, NOT checked here):
+
+1. The ndmonlib commit to copy from does not exist yet. It is the commit where the sintranx session
+   finishes steps 1 and 2; its hash comes from that session when it reports. Not the old pin.
+2. The real-SINTRAN check (lane 2) is run by nd-lang, by hand, never on scheduled CI. This session
+   sends the cases (what each kernel does differently) and nd-lang measures them.
+3. Agreed: the kernel keeps the name table and the node asks it.
+
 ## 6. Risks
 
 - The node and the kernel both have a name table today; merging them (3c) can change which name wins.
