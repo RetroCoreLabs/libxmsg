@@ -8,6 +8,5 @@
 | [`tad_wire.h`](tad_wire.h) | Terminal access messages. |
 | [`fa_qform.h`](fa_qform.h) | COSMOS file access messages and their tag encoding. |
 | [`xrout_services.h`](xrout_services.h) | XROUT services. |
-| [`chat_wire.h`](chat_wire.h) | The chat protocol. |
 
 [Back to the repository README](../../../README.md)

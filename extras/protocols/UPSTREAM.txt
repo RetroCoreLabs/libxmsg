@@ -12,3 +12,6 @@ which copies the registry, records the commit here and regenerates src/libxmsg/g
 Note 2026-11-08: generate_c.py here carries a fix (message_prefix is named from bindings.c.struct
 instead of a hard-coded fa_message_prefix) that is applied in the RetroIO working copy but not yet
 committed there. Once RetroIO commits it, re-run the refresh so the commit above moves forward.
+
+Local change, 10 December 2026 (decided by Ronny): chat-wire.json is NOT carried here. The chat
+protocol is not part of this library; it lives with ndchat. Do not copy it back when refreshing.

@@ -20,7 +20,6 @@
 #include "libxmsg/gen/tad_wire.h"
 #include "libxmsg/gen/xrout_services.h"
 #include "libxmsg/gen/fa_qform.h"
-#include "libxmsg/gen/chat_wire.h"
 
 #include "test_util.h"
 

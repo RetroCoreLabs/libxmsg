@@ -39,7 +39,6 @@ VENDORED_FILES = (
     "tad-wire.json",
     "fa-qform.json",
     "xrout-services.json",
-    "chat-wire.json",
     "generate_c.py",
 )
 
