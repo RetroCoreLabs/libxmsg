@@ -64,6 +64,12 @@ extern "C"
 /** The result code of a refused transfer (the SINTRAN error is passed beside it). */
 #define FA_CLIENT_EREFUSED (-20)
 
+/** The result code when the machine's XROUT refused the connect letter (for example XRUNN, 2: no
+ *  such name, because *FA-SERVER is not registered yet in the seconds after the machine started
+ *  its COSMOS module). The XROUT error number is passed beside it, in the place of the SINTRAN
+ *  error. The caller may try again a little later. */
+#define FA_CLIENT_ENOSERVER (-21)
+
 #define FA_CLIENT_QUEUE 8u   /**< frames waiting to be sent */
 #define FA_CLIENT_NAME  32u  /**< user names and the system name, with the NUL */
 #define FA_CLIENT_SPEC  128u /**< the file specification, with the NUL */

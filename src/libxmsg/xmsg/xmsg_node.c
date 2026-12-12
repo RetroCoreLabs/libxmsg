@@ -211,6 +211,13 @@ int xmsg_node_detach(XmsgNode *n, XmsgSession *s)
 
 static XmsgSession *find_session(XmsgNode *n, const XmsgDatagram *dg)
 {
+    /* A letter the far XROUT hands back (it refused it) names OUR system and OUR port as its
+     * source, the same as its destination: measured on D100 12 December 2026, XRUNN for
+     * *FA-SERVER in the seconds after the machine started COSMOS (source 4E1F:00BB to
+     * 4E1F:00BB). It belongs to the session that sent the letter, whatever peer system and
+     * port that session expects. */
+    const bool returned =
+        dg->sub.src_system == n->cfg.own_system && dg->sub.src_port == dg->sub.dst_port;
     for (int i = 0; i < XMSG_MAX_SESSIONS; i++)
     {
         XmsgSession *s = n->sessions[i];
@@ -222,11 +229,11 @@ static XmsgSession *find_session(XmsgNode *n, const XmsgDatagram *dg)
         {
             continue;
         }
-        if (s->peer_system != 0 && s->peer_system != dg->sub.src_system)
+        if (!returned && s->peer_system != 0 && s->peer_system != dg->sub.src_system)
         {
             continue;
         }
-        if (s->peer_port != 0 && s->peer_port != dg->sub.src_port)
+        if (!returned && s->peer_port != 0 && s->peer_port != dg->sub.src_port)
         {
             continue;
         }
@@ -907,7 +914,9 @@ static void handle_datagram(XmsgNode *n, const XmsgDatagram *in, uint32_t now_ms
             XmsgSession *s = find_session(n, &whole);
             if (s != NULL && s->ops->on_datagram != NULL)
             {
-                if (s->peer_port == 0 && !s->any_peer_port)
+                if (s->peer_port == 0 && !s->any_peer_port &&
+                    !(whole.sub.src_system == n->cfg.own_system &&
+                      whole.sub.src_port == whole.sub.dst_port)) /* not a returned letter */
                 {
                     s->peer_port = whole.sub.src_port; /* learned, never computed */
                 }

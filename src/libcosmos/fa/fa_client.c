@@ -12,6 +12,7 @@
 #include "libxmsg/log/xmsg_log.h"
 #include "libxmsg/sintran/sintran_hdr.h"
 #include "libxmsg/xmsg_errors.h"
+#include "libxmsg/xrout/xrout_letter.h"
 #include "libxmsg/xmsg_time.h"
 
 /* XENSE ("your number is ahead") resends of one frame before giving up, as the TAD asker. */
@@ -737,6 +738,22 @@ static void client_on_datagram(XmsgSession *s, const XmsgDatagram *dg, uint32_t 
         break;
     default:
         c->stats.ignored++;
+        /* While we wait for the confirm, an XROUT message that is not an FA envelope is the
+         * machine's answer to the letter: the letter itself, its service byte replaced by the
+         * XROUT error (measured: XRUNN right after the machine started COSMOS). */
+        if (c->state == FA_CLIENT_CONNECTING)
+        {
+            XroutMessage m;
+            if (xrout_parse(dg->body, dg->body_len, &m) == XMSG_OK && !xrout_reply_accepted(&m))
+            {
+                XMSG_LOG(XMSG_LOG_COSMOS, XMSG_LOG_ERROR,
+                         "fa client: the connect letter was refused: XROUT error %u, %s",
+                         (unsigned)m.service, xrout_error_name(m.service));
+                c->sintran_error = m.service;
+                fail(c, FA_CLIENT_ENOSERVER, now_ms);
+                return;
+            }
+        }
         XMSG_LOG(XMSG_LOG_COSMOS, XMSG_LOG_DEBUG, "fa client: message type 0x%04X ignored",
                  (unsigned)e.type);
         break;

@@ -141,7 +141,7 @@ operations, so they are not to be mapped to request types yet.
 **Why it is open:** a reply that has not been seen from a real server would be a guess. What to
 do: capture each from SINTRAN's own file server on nd100x (design step 5), one at a time.
 
-## S5 - the real server goes quiet in the middle of a long listing
+## S5 - a long listing sometimes stops in the middle
 
 **Where:** `src/libcosmos/fa/fa_client.c`, listing with `ND100X_FA_LIST=""` (test_nd100x_fa).
 
@@ -158,9 +158,8 @@ request-number idea does not fit these runs). Two failed: run 1 (the connect let
 30 s) and run 8 (stopped after 19 entries). Run 8 read frame by frame: our counters ran 00 to 15 with no
 gap; the server's reply to request 0x15 reached us; we sent our datagram ack and short ack; the server
 then sent the SAME frame again four times (the same link sequence number, so it had not seen our
-acknowledgement), then sent SABM four times, i.e. the LINK broke, not the file-server conversation. Both
-failing runs were the first run after the machine booted or after the count file was deleted; the
-success rate when the count file was kept was 2 of 3. Not yet shown: whether our frames to the machine
+acknowledgement), then sent SABM four times, i.e. the LINK broke, not the file-server conversation. Run 1
+is explained below (the machine had just started COSMOS); run 8 is not. Not yet shown: whether our frames to the machine
 were lost on the way in (retroio reports the emulated HDLC card dropped whole frames, fixed in RetroCore
 commit 266724cf; whether the RetroCore.exe in the D100 folder has that fix is NOT checked).
 
@@ -185,7 +184,19 @@ then sending nothing, but in the XROUT name-table walk before any FA conversatio
 listings on their own copy (block 20200) and will send any FA silence. The poll point they raised does not
 fit our case: in all four stalls every frame of ours was acknowledged, so our link timer was not running.
 
-**Why it is open:** the cause is not known. NOT VALIDATED guesses: the machine copy is slow or busy; a
+**The "no answer to the connect letter" failures are explained (12 December 2026, private copy,
+raw traces and the copy's console log read):** the machine answers the letter with the letter
+itself, its service byte replaced by XRUNN (2, no such name): *FA-SERVER is not registered yet.
+That is the case in the first seconds after the console log shows `*** START COSMOS BASIC MODULE
+***`. Measured on one boot: XRUNN at 11 s and 15 s after that line, a listing at 17 s. Run
+right at the line, the listing failed on 2 of 2 boots; run 45 s or more after it, it passed on 5 of 5.
+Our client did not read the answer and waited 30 s: for two reasons, both fixed on that day: the node found no session for
+the returned letter (its source fields name OUR system and port, not the server's), and the client
+ignored an XROUT answer. The client now ends at once with FA_CLIENT_ENOSERVER and the XROUT error.
+Of 10 full listings on private copies on 12 December, all 10 listed every file; the stall in the middle
+of a listing (run 8 above) did not repeat.
+
+**Why it is open (the stall in the middle of a listing):** the cause is not known. NOT VALIDATED guesses: the machine copy is slow or busy; a
 request the server cannot answer; our request bytes at that entry differ. Next: decode the request
 that got no reply (which entry, which bytes) and compare it with the requests that were answered.
 

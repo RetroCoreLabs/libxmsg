@@ -19,6 +19,7 @@
  *                      test is SKIPPED.
  *   ND100X_FA_OUT      write what was read to this file (optional), to compare with ndtool
  *   ND100X_FLAGS1_FILE the shared count file (default nd100x_tad.flags1)
+ *   ND100X_REACH_FIRST set: send our own reachability request first and start one second later
  *
  * A listing prints one line per file and checks it ends with result 0 (the end of the
  * directory is the normal end).
@@ -181,6 +182,9 @@ int main(void)
     uint32_t start = test_now_ms();
     uint32_t now = start;
     bool started = false;
+    const bool reach_first = getenv("ND100X_REACH_FIRST") != NULL;
+    bool reach_sent = false;
+    uint32_t reach_at = 0;
     uint8_t chunk[2048];
     xmsg_node_link_start(&node, now);
 
@@ -199,7 +203,15 @@ int main(void)
             xmsg_node_feed(&node, chunk, (size_t)r, now);
         }
         xmsg_node_tick(&node, now);
-        if (!started && xmsg_node_is_ready(&node))
+        /* ND100X_REACH_FIRST=1: send our own reachability request when the link is ready and
+         * start the job one second later (a measurement switch, as in test_nd100x_tad.c). */
+        if (reach_first && !reach_sent && xmsg_node_is_ready(&node))
+        {
+            CHECK_EQ(xmsg_node_send_reach(&node, peer, now), XMSG_OK);
+            reach_sent = true;
+            reach_at = now;
+        }
+        if (!started && xmsg_node_is_ready(&node) && (!reach_first || now - reach_at >= 1000u))
         {
             if (list != NULL)
             {

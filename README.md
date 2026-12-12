@@ -197,8 +197,9 @@ Each has an entry in [extras/BUGS.md](extras/BUGS.md) with what is known and wha
 - **S1, S3, S4:** parts of the COSMOS file server are unverified: how a full real server numbers its
   conversations, requests that no capture shows (our server acknowledges them and never answers),
   and a repeated request during a write.
-- **S5:** against a real server, a long listing sometimes stops before the end. The cause is not
-  known yet.
+- **S5:** against a real server, a long listing sometimes stops before the end (once in about ten
+  on a private copy). The cause is not known yet. A connect in the first seconds after the machine
+  started COSMOS is refused (no such name); the client now reports that at once.
 - **L-PICO:** libhdlc's locked ring buffer (`ring_buffer`) has no lock on the Raspberry Pi Pico. A
   Pico build that includes `ring_buffer.h` stops with an error; the Pico uses the lock-free
   `spsc_ring` (one writer, one reader), and the rest of the library builds.

@@ -814,6 +814,69 @@ static void silent_server_times_out(void)
              XMSG_ESTATE);
 }
 
+/* The machine hands the letter back as it came: its sub-header names OUR system and OUR port
+ * as the source (live frame: source 4E1F:00BB, destination 4E1F:00BB, role 60), not the server's. */
+static int send_returned_letter(const uint8_t *body, size_t len, uint32_t now)
+{
+    XmsgSubhdr sub;
+    uint8_t *buf;
+    size_t cap;
+    int rc = xmsg_node_send_begin(&s_b, &buf, &cap);
+    if (rc != XMSG_OK)
+    {
+        return rc;
+    }
+    memcpy(buf, body, len);
+    memset(&sub, 0, sizeof sub);
+    sub.frame_flags = 0x86;
+    sub.role = 0x60;
+    sub.dst_system = 100;
+    sub.dst_port = s_client.base.local_port;
+    sub.src_system = 100;
+    sub.src_port = s_client.base.local_port;
+    sub.xmcsm = (uint16_t)len;
+    rc = xmsg_node_send_commit_forward(&s_b, 100, &sub, len, now, NULL);
+    if (rc != XMSG_OK)
+    {
+        xmsg_node_send_cancel(&s_b);
+    }
+    return rc;
+}
+
+/* Measured 12 December 2026 on a private D100, in the seconds after its COSMOS module started:
+ * the machine answers the connect letter with the letter itself, its service byte replaced by
+ * XRUNN (2, no such name) - *FA-SERVER is not registered yet. The client used to ignore that and
+ * wait 30 s for a confirm. It must end at once, with the XROUT error beside the result. */
+static void a_letter_returned_as_unknown_name_ends_at_once(void)
+{
+    static const uint8_t returned[] = {0x1B, 0x02, 0x00, 0x12, 0xFF, 0x0A, '*', 'F',
+                                       'A',  '-',  'S',  'E',  'R',  'V',  'E', 'R',
+                                       0xFE, 0x04, 'D',  '1',  '0',  '0'};
+    FaClientConfig cfg;
+    uint32_t now = bring_up();
+    uint32_t until;
+    bool sent = false;
+
+    fa_client_config_default(&cfg);
+    client_start(&cfg, "PATCH-FILE:OUT", now);
+    until = now + 5000u;
+    while (now < until && s_sink.done_calls == 0)
+    {
+        now++;
+        pump(now);
+        if (!sent && s_server.count > 0)
+        {
+            sent = send_returned_letter(returned, sizeof returned, now) == XMSG_OK;
+        }
+    }
+    CHECK(sent);
+    CHECK_EQ(s_sink.done_calls, 1);
+    CHECK_EQ(s_sink.result, FA_CLIENT_ENOSERVER);
+    CHECK_EQ(s_sink.sintran_error, 2); /* XRUNN */
+    CHECK(now < 1000u);                /* not the 30 s of a silent server */
+    CHECK_EQ(fa_client_state(&s_client), FA_CLIENT_FAILED);
+}
+
 /* ------------------------------------------------------------------ cancel */
 
 /* What the client sent after fa_client_cancel, as the test server saw it. */
@@ -1556,6 +1619,7 @@ int main(void)
     file_statistics_replays_the_capture();
     walk_requests_and_dates();
     silent_server_times_out();
+    a_letter_returned_as_unknown_name_ends_at_once();
     holes_arrive_as_zeros();
     empty_file_with_a_hole_is_empty();
     other_read_refusal_still_fails();
