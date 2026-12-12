@@ -162,34 +162,27 @@ A change in libxmsg can therefore reach sintranx, nd100x and nd500x through ndmo
 
 ## Status
 
-Version 0.3.5 - the link, the datagrams and the terminal session are written, tested against
-captured traffic, and run against a live SINTRAN III K machine (RetroCore's ND-100 emulator): link
-up and held, login, LIST-FILES, LOGOUT and hang-up. The integration tests skip when no machine is
-reachable.
+Version 0.3.5. The link, the datagrams, the terminal session, the COSMOS file client and the COSMOS
+file server are written and tested against captured traffic. A real SINTRAN III machine (D100, in
+RetroCore's ND-100 emulator) has been used for login, listing, reading and writing files, and for
+the server answering a real SINTRAN's own file requests.
 
-- **Framing and link:** the RFC 1662 byte framer with FCS-16, and LAPB in the ND dialect (node
-  number in every U and S frame, balanced bring-up, the 0x89 address for odd-length frames).
+- **Link:** the RFC 1662 byte framer with FCS-16, and LAPB in the ND dialect (the node number in
+  every U and S frame, balanced bring-up, the 0x89 address for odd-length frames).
 - **Datagrams:** the SINTRAN header and checksum, the sub-header, fragmentation, one Flags1 count
-  per peer kept across restarts, the reachability handshake, and an ACK for every data frame.
-- **Terminal session (TAD):** the CONNECT-TO ladder from the connect letter to the hang-up.
-  Replayed against a complete session captured between two real SINTRAN
-  machines, every frame the library sends is byte-identical to the one the real asker sent.
-- **Telnet tool:** `examples/host_tad_telnet` gives each telnet client its own session.
-- **COSMOS file client** (`libcosmos`): read a file, write one (create a new file, or overwrite
-  one that exists), list files, get file statistics, and cancel a transfer. Checked live on D100:
-  files read byte for byte, a full listing of 253 files, listings filtered by name or type
-  (`:SYMB`, `:MODE`), a file overwritten with 2000, 3000 and then 500 bytes and read back each
-  time, and 0-byte files read as empty.
+  per peer kept across restarts, the reachability handshake, an ACK for every data frame, and an
+  XEIMA answer for data sent to a port nobody owns.
+- **Terminal session (TAD):** the CONNECT-TO ladder from the connect letter to the hang-up. Replayed
+  against a session captured between two real SINTRAN machines, every frame the library sends is
+  byte-identical to the one the real asker sent.
 - **Console:** one login and command line for every way a user arrives (telnet, USB, an incoming
-  CONNECT-TO): users and passwords, CONNECT, LIST, NAMES, WHO, INFO, `HELP <command>` and TAB
-  completion of the command word. The XMSGGW gateway runs it on an ESP32-S2.
-- **TCP transport** (`xmsg::tcp`): listen or connect; tested between two library nodes, not yet
-  against nd100x.
-- **COSMOS file server** (`libcosmos`, new 8 December 2026): answers the five captured exchanges
-  byte for byte, and serves whole files to our own client on a libxmsg node. On 9 December 2026 a real SINTRAN
-  (D100) listed, read and wrote files on it; see the design document.
-- **Tests, 9 December 2026:** 35 tests with libcosmos on; 31 pass and 4 need a running nd100x and
-  are skipped. The GitHub build passes on Linux, Windows (MinGW) and macOS.
+  CONNECT-TO). The XMSGGW gateway runs it on an ESP32-S2.
+- **COSMOS file client** (`libcosmos`): read, write, list, file statistics, cancel.
+- **COSMOS file server** (`libcosmos`): answers the five captured exchanges byte for byte, serves
+  whole files to our own client, and a real SINTRAN has listed, read and written files on it.
+- **TCP transport** (`xmsg::tcp`): tested between two library nodes, not yet against nd100x.
+- **Tests:** 35 tests with libcosmos on; 31 pass and 4 need a running nd100x and skip. The GitHub
+  build passes on Linux, Windows (MinGW) and macOS.
 - **Still to come:** the ESP32 and Pico examples in this repository, the file server on a board
   (XMSGGW), and the FTP command core.
 
@@ -198,32 +191,17 @@ reachable.
 Each has an entry in [extras/BUGS.md](extras/BUGS.md) with what is known and what is not.
 
 - **B1:** TAD break strategies 2 to 6 and 8, and a mixed strategy 7 table, are not implemented.
-- **C1:** the character after the apostrophe in a file name sent to open a file for reading is
-  not understood.
-- **C2:** the short-acknowledgement counter past 127 has not been checked against a real server.
-- **L-PICO:** libhdlc's locked ring buffer (`ring_buffer`) has no lock on the Raspberry Pi Pico.
-  A Pico build that includes `ring_buffer.h` stops with an error; the Pico uses the lock-free
+- **C1, C2:** two details of the COSMOS file client are not understood: the character after the
+  apostrophe in a file name sent to open a file for reading, and the short-acknowledgement counter
+  past 127.
+- **S1, S3, S4:** parts of the COSMOS file server are unverified: how a full real server numbers its
+  conversations, requests that no capture shows (our server acknowledges them and never answers),
+  and a repeated request during a write.
+- **S5:** against a real server, a long listing sometimes stops before the end. The cause is not
+  known yet.
+- **L-PICO:** libhdlc's locked ring buffer (`ring_buffer`) has no lock on the Raspberry Pi Pico. A
+  Pico build that includes `ring_buffer.h` stops with an error; the Pico uses the lock-free
   `spsc_ring` (one writer, one reader), and the rest of the library builds.
-
-A listing (LIST-FILES) and file statistics (FILE-STATISTICS) are the same walk through the
-directory; statistics just names one file. The server picks the matching files:
-
-```mermaid
-sequenceDiagram
-    participant C as libcosmos file client
-    participant F as *FA-SERVER on the SINTRAN machine
-    C->>F: letter to port 0: "*FA-SERVER" on system Dnnn
-    F->>C: connection confirm
-    C->>F: reserve (user and password)
-    loop until the server says "end of directory"
-        C->>F: next entry (the name to match, cursor)
-        F->>C: one file: name, type, size, dates
-    end
-    F->>C: refused with 197, end of directory (the normal end)
-    C->>F: release, then session finished
-    F->>C: close (this frees the server's seat)
-    Note over C,F: Every request and reply is also confirmed by a short acknowledgement.<br/>After the first file the client asks once for the directory and user names.
-```
 
 ## Prerequisites
 
@@ -244,95 +222,8 @@ cmake --build build
 ctest --test-dir build --output-on-failure
 ```
 
-To telnet to a SINTRAN machine, start nd100x with `--hdlc=1:1362`, define a link there for node
-19999, and run the tool. Then `telnet localhost 2300`:
-
-```mermaid
-flowchart LR
-    T["Telnet client"] -->|"TCP port 2300"| H["host_tad_telnet<br/>node 19999"]
-    H -->|"HDLC frames over TCP port 1362"| E["nd100x running SINTRAN III<br/>node 100, system D100"]
-
-    classDef app  fill:#2196F3,stroke:#1565C0,stroke-width:2px,color:#fff
-    classDef core fill:#009688,stroke:#00695C,stroke-width:2px,color:#fff
-    classDef ext  fill:#E91E63,stroke:#AD1457,stroke-width:2px,color:#fff
-
-    class T app
-    class H core
-    class E ext
-```
-
-```bash
-build/examples/host_tad_telnet/host_tad_telnet --hdlc 127.0.0.1:1362 --node 19999 \
-    --peer 100 --system D100 --listen 2300
-```
-
-The tool has two modes, chosen with `--mode`:
-
-| Mode | What a telnet client gets | When SINTRAN logs out |
-|---|---|---|
-| `direct` (default) | a TAD session on `--system` at once | the session is hung up and the telnet connection closed |
-| `prompt` | `login:` / `password:`, then the tool's `TAD>` command line | the session is hung up and the user is back at `TAD>` |
-
-At `TAD>`: `CONNECT <system>` (for example `CONNECT D102`), `LIST` (the routing table of the host we are linked to), `NAMES`
-(the system names and named ports the host knows, as LIST-NAMES shows them), `WHO`
-(the clients on the tool), `INFO` (the link: nodes, state, counters, uptime), `HELP`, and
-`EXIT`/`LOGOUT`/`QUIT`, and `PASSWORD` (change your own password: old, new, again). Admins also have
-`USERS` (the users, level and change flag), `ADDUSER name [admin]` (asks the password twice; the new
-user must change it at the first login), `DELUSER name` (never the last admin) and `RESETPW name`
-(a new password, asked twice, that the user must change at the next login); other users get
-"not allowed". In both modes a dropped telnet connection hangs the TAD session up at once.
-
-In prompt mode a telnet user moves between these states:
-
-```mermaid
-stateDiagram-v2
-    [*] --> Login: telnet connects
-    Login --> Login: wrong password (a short wait)
-    Login --> [*]: the tries are used up
-    Login --> NewPassword: logged in, must change
-    NewPassword --> Prompt: new password typed twice
-    Login --> Prompt: logged in
-    Prompt --> Session: CONNECT system
-    Session --> Prompt: SINTRAN LOGOUT, or the session ends
-    Prompt --> [*]: EXIT, LOGOUT or QUIT
-    Session --> [*]: telnet dropped (the session is hung up)
-    Prompt: TAD> command line
-    Session: TAD session on the SINTRAN machine
-    NewPassword: forced new password
-```
-
-Each user has a level: **admin** (may add and delete users, reset any password, change settings)
-or **user** (may use ND sessions and change their own password). A user marked "must change" is
-asked for a new password twice right after the login, and the users file is written before `TAD>`
-shows; an empty password, the old password again, or two entries that differ are refused.
-
-Other switches:
-
-| Switch | Default | Meaning |
-|---|---|---|
-| `--users FILE` | `host_tad_telnet.users` | the users for prompt mode; when the file is missing or holds no user, prompt mode creates it with the default admin (name `admin`, password `admin`, must change) and prints a warning |
-| `--esc-ms N` | 50 | an ESC with no other byte within N ms is the escape key (the host breaks the running program); 0 = ESC is always text |
-| `--term-type N` | 0 | the terminal type sent to the host, decimal |
-| `--user NAME` | `TELNET` | the user name TADA shows for the session, at most 16 characters |
-| `--raw-keys` | off | typed bytes go without the parity bit |
-
-Users are kept with a PBKDF2-HMAC-SHA256 hash (random 16-byte salt, 100000 iterations), one line
-each: `name:pbkdf2-sha256:<iterations>:<salt hex>:<hash hex>:<flags>`, where `<flags>` is `admin`
-or `user`, optionally followed by `,change` (for example `admin,change`: must set a new password at
-the next login). A line without the flags field, from an older file, reads as `user` with no change
-needed; the tool always writes all six fields. Lines starting with `#` are comments. Manage them
-without a running tool:
-
-```bash
-host_tad_telnet --add-user NAME [--admin] [--users FILE]  # asks the password twice, echo off; level user unless --admin
-host_tad_telnet --del-user NAME [--users FILE]            # refuses to delete the last admin
-host_tad_telnet --list-users [--users FILE]               # name, level, and "must change password"
-host_tad_telnet --reset-password NAME [--users FILE]      # new password twice; must change at next login
-```
-
-The password hash runs through a replaceable function (`auth_hash_set_port()` in
-`src/libxmsg/auth/auth_hash.h`), so a board can use a faster implementation, such as mbedTLS on
-the ESP32 SHA hardware; without one the library's own PBKDF2 is used. The header describes how.
+To try it against nd100x, see [examples/host_tad_telnet](examples/host_tad_telnet/README.md): it gives each
+telnet client its own login on the SINTRAN machine, and it documents the switches and the users file.
 
 ## Building from source
 
@@ -340,7 +231,7 @@ The CMake entry point is `src/CMakeLists.txt`; the file at the repository root o
 
 | Option | Default | Meaning |
 |---|---|---|
-| `XMSG_WITH_COSMOS` | OFF | Also build `libcosmos`, the COSMOS file-access client |
+| `XMSG_WITH_COSMOS` | OFF | Also build `libcosmos`, the COSMOS file client and server (`XMSG_WITH_COSMOS_CLIENT` and `XMSG_WITH_COSMOS_SERVER` pick one of them) |
 | `XMSG_WITH_FTP` | OFF | Also build the FTP command core (needs `XMSG_WITH_COSMOS`). Reserved: no FTP code exists yet |
 | `XMSG_WITH_TCP` | ON when top level | Also build `xmsg::tcp`, HDLC over TCP (listen or connect) for PC programs, `src/libxmsg_tcp/xmsg_tcp.h`; the core library has no sockets |
 | `LIBXMSG_WITH_XMSG` | `ON` | `OFF` builds only libhdlc (`hdlc::hdlc`), for a project that needs the HDLC code alone |
@@ -382,57 +273,8 @@ flowchart TB
     class HL media
 ```
 
-A terminal session (what SINTRAN's CONNECT-TO does, and what the library's TAD asker does) runs
-this ladder. Each data frame is also answered with an XMSG acknowledgement, not drawn:
-
-```mermaid
-sequenceDiagram
-    participant A as libxmsg TAD asker
-    participant T as *TADADM on the SINTRAN machine
-    participant S as The session port
-    A->>T: letter to port 0: "*TADADM" on system Dnnn
-    T->>A: accept (from the *TADADM port)
-    A->>T: session setup
-    T->>A: port assignment: the session port
-    S->>A: DUMM
-    A->>S: terminal setup, then ESCA
-    S->>A: ESRS, and RESE (each answered with RECO)
-    S->>A: banner, prompt, RFI: the user may type
-    loop while the user works
-        A->>S: typed text (BDAT)
-        S->>A: the host's text
-    end
-    A->>S: DCON: hang up
-```
-
-### Where XMSG came from
-
-XMSG was built for direct links between machines: an HDLC line, or Norsk Data's Megalink
-interface. The link layer on those lines is XLAP, the "Mini LAPB" this library speaks. For years
-that was all there was. Norsk Data's Ethernet hardware and software came later, in the
-early-to-mid 1980s. The exact year is not dated in any manual we hold: 1983 or 1984 is a guess.
-Until then, a SINTRAN machine talked to another SINTRAN machine over an HDLC line, or not at all.
-
-Megalink (ND 734) uses the same HDLC frame format as the ordinary HDLC DMA card (ND 730), but adds
-a busy line for flow control. That lets it reach about 983 kbit/s full duplex between two Megalink
-cards, against 307 kbit/s for the plain HDLC DMA card. The older HDLC card, driven by the CPU
-instead of DMA, topped out at 19.2 kbit/s. All of these are point-to-point links. Leased and public
-lines between sites were far slower, from 9.6 up to about 64 kbit/s.
-
-When other networks did come, XMSG did not change. The COSMOS Programmer Guide says XMSG "allows
-one to replace an HDLC/Megalink with any other network that offers the same facilities". It does
-that with a network server: a program that takes the frames XMSG would have sent over the line and
-carries them over another network. There were three of them:
-
-- **X.25**, for wide-area networks, part of the COSMOS X.25 Option. Its Operator Guide is dated
-  January 1984, and it replaces an older X.25 guide that we do not have. So X.25 came earlier, but
-  we cannot say when.
-- **X.21**, also for wide-area networks. Its Operator Guide is dated June 1984.
-- **Ethernet**, for a local network.
-
-So the HDLC line is not a side road. It is the way XMSG worked first, and for some years the only
-way it worked. A device that speaks XMSG over HDLC, as this library does, joins the network
-the way the machines themselves first did.
+The history of XMSG, and a terminal session step by step, are in
+[extras/docs/about-xmsg.md](extras/docs/about-xmsg.md).
 
 ## Releases
 
@@ -460,15 +302,15 @@ CMake, or if the build or a test fails.
 ## Documentation
 
 - The documentation site, [retrocorelabs.github.io/libxmsg](https://retrocorelabs.github.io/libxmsg/):
-  one page per header, made from its comments, an index of every call, and the notes below.
+  one page per header, made from its comments, an index of every call, and the guides.
+- [About XMSG](extras/docs/about-xmsg.md): a terminal session on the wire, and where XMSG came from.
 - The protocol registry this library is generated from: `extras/protocols/` (a vendored copy; the
   original lives in the RetroIO and NDInsight repositories).
 - The C# reference implementation: the `RetroIO.Protocols.Xmsg` packages in the RetroIO repository.
 - The nd100x emulator, whose `--hdlc` option is the test transport: the nd100x repository.
-- libhdlc (`src/libhdlc`, moved in from RetroCoreLabs/libhdlc on 2026-11-10 with its history): ALL
-  the HDLC code - bit-level framing, CRC-16, the RFC 1662 byte framing, ring buffers. It is its own
-  CMake target, `hdlc::hdlc`, and its own header, `libhdlc.h`; its notes are in
-  [extras/docs/libhdlc/](extras/docs/libhdlc/README.md).
+- libhdlc (`src/libhdlc`, moved in from RetroCoreLabs/libhdlc on 2026-11-10 with its history): all
+  the HDLC code - bit-level framing, CRC-16, the RFC 1662 byte framing, ring buffers. Its notes are
+  in [extras/docs/libhdlc/](extras/docs/libhdlc/README.md).
 
 ## Contributing
 

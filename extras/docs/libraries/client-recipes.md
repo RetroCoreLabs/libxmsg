@@ -81,7 +81,7 @@ that does not know which, creates and overwrites on 62. The length must be at le
 The `tad` asker opens a CONNECT-TO session to a terminal on SINTRAN. The ready-made tool is
 [`examples/host_tad_telnet`](../../../examples/host_tad_telnet/README.md): each telnet client gets
 its own session on the machine, over an HDLC-over-TCP link. It has its own socket code and does
-not use `xmsg::tcp`. How to run it: [Quick start](../../../README.md#quick-start).
+not use `xmsg::tcp`. How to run it: see the tool's README, linked above.
 
 ## Where to look next
 
