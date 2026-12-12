@@ -60,8 +60,10 @@ if(NOT TARGET hdlc::hdlc)
                                 "libhdlc needs it for PICO_ON_DEVICE and __not_in_flash.")
         endif()
         target_link_libraries(hdlc PUBLIC pico_platform_headers)
-    elseif(NOT WIN32)
-        # Linux and other POSIX hosts: ring_buffer.c locks with a pthread mutex.
+    elseif(NOT WIN32 AND NOT CMAKE_SYSTEM_NAME STREQUAL "WASI")
+        # Linux and other POSIX hosts: ring_buffer.c locks with a pthread mutex. WASI (wasi-sdk 25,
+        # single-threaded wasm32-wasi) has pthread.h and its mutex calls in libc but no pthread_create,
+        # so find_package(Threads) fails there; nothing extra is linked for it.
         find_package(Threads REQUIRED)
         target_link_libraries(hdlc PUBLIC Threads::Threads)
     endif()
