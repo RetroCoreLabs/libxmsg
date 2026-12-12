@@ -320,6 +320,58 @@ static bool note_seen(XmsgRecentRx *table, uint16_t node, uint16_t flags1)
     return false;
 }
 
+/* We are about to send a datagram to `peer_node` with this Flags1. Its acknowledgement is a new
+ * event, even when the same number was acknowledged shortly before: numbers come round again
+ * after a count reset (a peer restart, a reachability handshake) and after a XENSE step. The list
+ * of recent acknowledgements exists only so that the two acknowledgements of one fragmented
+ * message are reported once; left as it was, an acknowledgement of a reused number was taken for
+ * the second one of a pair and never reached the session, which waited out its timeout (a read
+ * whose count was reset after two frames took 20 s instead of well under one second, with three
+ * resends; test_cosmos_loop.c, a_count_reset_early_does_not_hold_back_acknowledgements). */
+static void forget_acknowledged_number(XmsgNode *n, uint16_t peer_node, uint16_t flags1)
+{
+    for (int i = 0; i < XMSG_MAX_PEERS; i++)
+    {
+        XmsgRecentRx *r = &n->recent_ack[i];
+        uint16_t kept[XMSG_NODE_RECENT_RX];
+        uint8_t kept_count = 0;
+
+        if (!r->in_use || r->node != peer_node)
+        {
+            continue;
+        }
+        for (uint8_t j = 0; j < r->count; j++)
+        {
+            if (r->flags1[j] != flags1)
+            {
+                kept[kept_count++] = r->flags1[j];
+            }
+        }
+        for (uint8_t j = 0; j < kept_count; j++)
+        {
+            r->flags1[j] = kept[j];
+        }
+        r->count = kept_count;
+        r->head = (uint8_t)(kept_count % XMSG_NODE_RECENT_RX);
+    }
+}
+
+/* The peer's count for us has been reset (a reachability request, or the reply to our own
+ * resync): it numbers from 0 again, so a number received before the reset is a new datagram now.
+ * Forget the received numbers of that peer, or its first requests after the reset are taken for
+ * repeats of the old ones and never run (the same test: without this the read ended with a
+ * timeout and no bytes). */
+static void forget_received_numbers(XmsgNode *n, uint16_t peer_node)
+{
+    for (int i = 0; i < XMSG_MAX_PEERS; i++)
+    {
+        if (n->recent[i].in_use && n->recent[i].node == peer_node)
+        {
+            n->recent[i].in_use = false;
+        }
+    }
+}
+
 /* ------------------------------------------------------------------------------------------ */
 /* Receiving                                                                                  */
 /* ------------------------------------------------------------------------------------------ */
@@ -739,6 +791,7 @@ static void handle_datagram(XmsgNode *n, const XmsgDatagram *in, uint32_t now_ms
                  in->hdr.src_node);
         xmsg_flags1_reset(&n->flags1, in->hdr.src_node);
         forget_route_answers(n, in->hdr.src_node); /* their numbers belong to the old count */
+        forget_received_numbers(n, in->hdr.src_node);
         /* The reply carries the request's own Flags1. RetroIO pcap-decode-sample.json: request
          * 342 (FFFF) -> reply 360 (FFFF), and request 1379 (0028, the sender's next number) ->
          * reply 1451 (0028). A fixed FFFF is right only for the first kind; D100 sends 0000. */
@@ -767,6 +820,7 @@ static void handle_datagram(XmsgNode *n, const XmsgDatagram *in, uint32_t now_ms
             n->resync_pending = false;
             n->stats.resyncs++;
             xmsg_flags1_reset(&n->flags1, in->hdr.src_node);
+            forget_received_numbers(n, in->hdr.src_node);
             for (int i = 0; i < XMSG_MAX_SESSIONS; i++)
             {
                 XmsgSession *s = n->sessions[i];
@@ -994,6 +1048,7 @@ static int commit_at(XmsgNode *n, uint16_t peer_node, const XmsgSubhdr *sub_in, 
     size_t written;
     int rc;
 
+    forget_acknowledged_number(n, peer_node, flags1);
     if (!keep_source)
     {
         sub.src_system = n->cfg.own_system;

@@ -230,8 +230,14 @@ fails. **The XENSE path has a test since 9 December 2026**
 refusal to the port the way the node does (as test_tad_asker.c does for the asker); the frame goes
 again and the file comes whole, and it fails with that branch broken. The give-up after
 `FA_SERVER_XMSG_XENSE_TRIES` refusals of one frame also has a test
-(`a_frame_refused_again_and_again_is_given_up`; it fails with the limit removed). Not covered: a
-real XENSE datagram arriving through the node.
+(`a_frame_refused_again_and_again_is_given_up`; it fails with the limit removed). **A real XENSE
+datagram arriving through the node has a test since 12 December 2026**
+(`a_real_xense_datagram_is_taken_by_the_node_and_the_port`): the client's node puts the 14-byte
+error frame on its link, the server's node counts it, steps its count and tells the port, and the
+frame goes again; it fails with the node's delivery to the session removed. The read is not run
+to the end there: our client's node never falls behind, so the refusal is a lie about its state
+(it has taken the frame, and the stepped-back count makes it see the next frames as repeats). What
+a real peer does after the step is not tested.
 **The stale data message has a test since 9 December 2026**
 (`a_stale_data_message_is_dropped_not_sent`): the loop does not produce the natural cause (an
 answer repeated for a repeated request), so the test puts a message for a request the seat is
@@ -241,11 +247,9 @@ in-memory pair both ways, but the link layer (LAPB) put every one back by itself
 connector's counters stayed at 0 in every run. A count reset from either node gave the
 restart path and no XENSE, so XENSE needs another way to be provoked.
 
-**Why it is open:** the XENSE, timeout and stale-data paths are untried, and what a real server
-does is unknown. What to do: a test that makes the server's node refuse a frame with XENSE
-(the receiver's count must be behind the sender's without a restart) and one for the stale
-data message; and capture
-a real server with a client that stops acknowledging.
+**Why it is open:** the stale-data path has only the test that puts the message in by hand,
+and what a real server does is unknown. What to do: a stale data message from a real repeated
+request, and a capture of a real server with a client that stops acknowledging.
 
 # libhdlc (moved in from RetroCoreLabs/libhdlc, 2026-11-10)
 

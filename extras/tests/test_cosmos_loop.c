@@ -503,6 +503,38 @@ static void a_peer_restart_mid_transfer_is_survived(void)
     take_down();
 }
 
+/* The client's count is reset after only two frames of the read, so the numbers the server uses
+ * again are numbers its node has just seen acknowledged. The acknowledgement of a repeated number
+ * must still reach the connector: otherwise it waits out its 5 s acknowledgement timeout for
+ * every frame (measured: a 9000-byte read took 20.3 s with 3 resends instead of well under a
+ * second). Without the fix in xmsg_node.c the read ended with a timeout and no bytes. */
+static void a_count_reset_early_does_not_hold_back_acknowledgements(void)
+{
+    uint32_t t_reset;
+
+    bring_up(false, NULL);
+    pattern(s_content, 9000u, 27u);
+    CHECK(store_add("EARLY:DATA", s_content, 9000u) >= 0);
+    client_init(0, 2);
+    read_one(0, "EARLY:DATA");
+    while (s_srv.stats.frames_out < 2u && s_sink[0].done_calls == 0 && s_now < 20000u)
+    {
+        step();
+    }
+    CHECK(s_sink[0].done_calls == 0);
+    t_reset = s_now;
+    CHECK_EQ(xmsg_node_resync(&s_a, SERVER_NODE, s_now), XMSG_OK);
+    run_until_done(1, 60000u);
+    CHECK(s_now - t_reset < 1000u);
+    CHECK_EQ(s_srv.stats.resends, 1u); /* the frame in flight at the reset, and nothing else */
+    CHECK_EQ(s_sink[0].done_calls, 1);
+    CHECK_EQ(s_sink[0].result, 0);
+    CHECK_EQ(s_sink[0].got, 9000u);
+    CHECK(memcmp(s_sink[0].file, s_content, 9000u) == 0);
+    check_all_free();
+    take_down();
+}
+
 /* Everything the client node writes back is held for longer than the server's acknowledgement
  * timeout, in the middle of a read. The server's connector has no acknowledgement for the frame
  * it has out, so it sends the frame again (BUGS.md S4: this path had never run). The file must
@@ -626,6 +658,68 @@ static bool step_and_refuse_the_frame_just_sent(void)
     feed(&s_b, 1);
     release_held();
     return refused;
+}
+
+/* A XENSE datagram that really arrives: the client's node puts the 14-byte error frame (subtype
+ * 0x07, Flags2 XENSE, the refused number in Flags1) on its link, and the server's node reads it
+ * itself, counts it, steps its count and tells the port. This covers what the tests above skip
+ * by calling the port directly: the node's own handling of the datagram (BUGS.md S4, "a real
+ * XENSE datagram arriving through the node").
+ * The read is NOT run to the end: our client's node never falls behind, so the refusal is a lie
+ * about its state. It has really taken the frame, and the stepped-back count makes it see
+ * the frames that follow as repeats. What a real peer does after the step is not tested here. */
+static void a_real_xense_datagram_is_taken_by_the_node_and_the_port(void)
+{
+    FaServerXmsgPort *p = NULL;
+    uint8_t frame[SINTRAN_HDR_SIZE];
+    uint8_t *slot;
+    size_t cap;
+    uint16_t refused;
+    uint32_t resends_before;
+    uint32_t xense_before;
+    uint32_t errors_before;
+
+    bring_up(false, NULL);
+    pattern(s_content, 9000u, 26u);
+    CHECK(store_add("REALXENSE:DATA", s_content, 9000u) >= 0);
+    client_init(0, 2);
+    read_one(0, "REALXENSE:DATA");
+    while ((s_srv.stats.frames_out < 4u || (p = port_with_a_frame_out()) == NULL) &&
+           s_sink[0].done_calls == 0 && s_now < 20000u)
+    {
+        p = NULL;
+        step();
+    }
+    CHECK(p != NULL);
+    CHECK(s_sink[0].done_calls == 0);
+    if (p == NULL)
+    {
+        take_down();
+        return;
+    }
+    refused = p->inflight_flags1;
+    resends_before = s_srv.stats.resends;
+    xense_before = s_b.stats.xense_in;
+    errors_before = s_b.stats.errors_in;
+
+    CHECK_EQ(xmsg_dg_write_short(frame, SINTRAN_SUBTYPE_ERROR, SERVER_NODE, CLIENT_NODE, refused,
+                                 (uint16_t)XMSG_XE_XENSE),
+             (size_t)SINTRAN_HDR_SIZE);
+    CHECK_EQ(lapb_tx_reserve(&s_a.lapb, &slot, &cap), XMSG_OK);
+    CHECK(cap >= sizeof frame);
+    memcpy(slot, frame, sizeof frame);
+    CHECK_EQ(lapb_tx_commit(&s_a.lapb, sizeof frame, s_now), XMSG_OK);
+
+    /* Within a few steps: the node counts the XENSE and the connector sends the frame again. */
+    for (unsigned i = 0; i < 50u; i++)
+    {
+        step();
+    }
+    CHECK_EQ(s_b.stats.errors_in - errors_before, 1u);
+    CHECK_EQ(s_b.stats.xense_in - xense_before, 1u);
+    CHECK_EQ(s_srv.stats.resends - resends_before, 1u);
+    CHECK_EQ(s_srv.stats.given_up, 0u);
+    take_down();
 }
 
 /* The frame is refused with XENSE again and again. The connector sends it again
@@ -1012,8 +1106,10 @@ int main(void)
     a_letter_while_a_close_is_in_flight_gets_its_own_port();
     a_slow_store_is_waited_for();
     a_peer_restart_mid_transfer_is_survived();
+    a_count_reset_early_does_not_hold_back_acknowledgements();
     a_late_acknowledgement_makes_the_server_send_again();
     a_refused_frame_is_sent_again();
+    a_real_xense_datagram_is_taken_by_the_node_and_the_port();
     a_stale_data_message_is_dropped_not_sent();
     a_frame_refused_again_and_again_is_given_up();
     a_file_is_read_whole(false, &lossy);
