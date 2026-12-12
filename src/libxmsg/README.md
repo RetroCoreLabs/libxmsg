@@ -22,5 +22,6 @@ SINTRAN III XMSG over LAPB over HDLC. No threads, no sockets, no file system: th
 | [`xmsg_ports.h`](xmsg_ports.h) | The services an application supplies. |
 | [`xmsg_errors.h`](xmsg_errors.h) | The return codes used by libxmsg and libcosmos. |
 | [`xmsg_endian.h`](xmsg_endian.h) | Big-endian words in byte buffers. |
+| [`xmsg_time.h`](xmsg_time.h) | How long since a moment on the program's millisecond clock, right across the 49-day wrap. |
 
 [Back to the repository README](../../README.md)

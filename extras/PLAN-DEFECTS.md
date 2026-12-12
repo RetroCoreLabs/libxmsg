@@ -1,7 +1,7 @@
 # Plan: fix the open defects
 
-**Next:** a real repeated request for the stale data path (can be done here); then the captures that
-need a machine or another session (see the table).
+**Next:** a real repeated request for the stale data path (can be done here); then one capture round
+on a private D100 copy for C1, S1, S3 and S5 (see the table; S5 also waits for retroio's 40-listing run).
 
 Every defect is described in [BUGS.md](BUGS.md). This file holds only the work that fixes them,
 and an item is deleted when its defect is gone from BUGS.md.
@@ -20,6 +20,7 @@ and an item is deleted when its defect is gone from BUGS.md.
 |---|---|
 | C1: what the character after the apostrophe means | Open the same file from two programs on D100 and read both opens. sintranx has reported characters L and C and H; their frame has not been read here. |
 | C2: client short-ack counter past 127 | Capture a real client reading 100 KB or more; read its 128th short ack. |
+| S5: a long listing stops before the end | Read retroio's 40-listing results. Then run the listing on a private copy until one stalls, with `ND100X_TRACE_FILE` set, and read that trace by time (ms) with `trace_decode.py`. Two samples so far were first runs after a boot. |
 | S1: a full server, conversation numbers | Open more file-access conversations to one SINTRAN than it has seats; capture the answers and the numbers. |
 | S3: requests the captures do not show | Capture each from SINTRAN's own file server, one at a time: create, delete, change file entry, rename, another block size, a second open, an open without reserve, overwrite. Then answer them, nothing before. |
 | Connect letter with another value at bytes 28-29 | ndinsight read in the program that a letter whose byte 28 is not 0x64 gets a 078x reply with 0x82, not the confirm. Send such a letter to a real server and read the answer; then decide whether our server must refuse it the same way. | The reply frame, read in order. |
@@ -45,4 +46,3 @@ L-PICO: RC422Dev confirms `spsc_ring` on the board.
 ## 5. Not defects, but still open
 
 - Step 6 of the file server: the board version (XMSGGW).
-- The library documentation: pushed in commit b9d5806 and checked on the live site.

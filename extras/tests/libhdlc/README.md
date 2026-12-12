@@ -1,6 +1,6 @@
 # libhdlc tests
 
-
+Unit tests of the code in `src/libhdlc`, run with the others by `ctest`.
 
 | Test | What it checks |
 |---|---|

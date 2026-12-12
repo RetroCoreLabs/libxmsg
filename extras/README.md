@@ -14,5 +14,7 @@ Everything that is not compiled into a program.
 | File | What it does |
 |---|---|
 | [`BUGS.md`](BUGS.md) | Known defects, each with its cause. |
+| [`PLAN-DEFECTS.md`](PLAN-DEFECTS.md) | The work that fixes them, and what each fix needs. |
+| [`PLAN-KERNEL-LAYER.md`](PLAN-KERNEL-LAYER.md) | The plan for the XMSG kernel layer (ports, message buffers, routing); not started. |
 
 [Back to the repository README](../README.md)

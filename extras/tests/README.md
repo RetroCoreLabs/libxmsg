@@ -25,6 +25,7 @@ Unit tests, one program per area, run with `ctest --test-dir build`. Build with 
 | [`test_cosmos_server.c`](test_cosmos_server.c) | The file server fed the captured client messages; it must send the real server's messages. Linked without libxmsg. |
 | [`test_cosmos_loop.c`](test_cosmos_loop.c) | Our file client against our file server on two libxmsg nodes: read, write, listing, refusals, several conversations, slow storage, lost frames; in memory and over loopback TCP. |
 | [`test_util.h`](test_util.h) | The test helpers. |
+| [`fa_test_store.h`](fa_test_store.h) | A small file store in memory, the program's side of the file server in the tests. |
 | [`CMakeLists.txt`](CMakeLists.txt) | Registers the tests. |
 
 [Back to the repository README](../../README.md)
