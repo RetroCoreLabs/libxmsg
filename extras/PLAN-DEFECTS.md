@@ -1,7 +1,6 @@
 # Plan: fix the open defects
 
-**Next:** the stale data path (can be done here); then one capture round on a private D100 copy for
-C1, S1, S3 and S5 (see the table; S5 also waits for retroio's 40-listing run).
+**Next:** one capture round on a private D100 copy for C1, S1, S3 and S5 (see the table; S5 also waits for retroio's 40-listing run).
 
 Every defect is described in [BUGS.md](BUGS.md). This file holds only the work that fixes them,
 and an item is deleted when its defect is gone from BUGS.md.
@@ -10,7 +9,7 @@ and an item is deleted when its defect is gone from BUGS.md.
 
 | Defect | Fix | Proof |
 |---|---|---|
-| S4: the stale data path runs only with a message put in by the test | Make a client repeat a request while the server's answer to it is still queued, so that a data message is left for a request the seat has left. Not tried yet: how to make our client repeat a request is not known. | The connector's stale counter moves, and the transfer still ends with the right bytes. |
+| S4: the stale data path runs only with a message put in by the test | Our client repeats a request only after a XENSE or a peer restart, and a restart at any of the first 9 frames leaves no stale message (measured). So the natural cause needs something else: a client of another kind, or a real machine that repeats a request. | The connector's stale counter moves, and the transfer still ends with the right bytes. |
 | C2: client counter past 127 | S2 is done: the real server's count wraps 7E 7F 00 01 (raw trace, 9 December 2026) and ours now does the same. Left: what a real CLIENT sends past 127, which needs a real client (another session's) reading 100 KB or more on a private D100 copy. Our client counter stays as it is until then. |
 | B1: strategy 7 table bit order | Nothing to code until the order is known (see 2). | |
 

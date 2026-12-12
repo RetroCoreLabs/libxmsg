@@ -535,6 +535,38 @@ static void a_count_reset_early_does_not_hold_back_acknowledgements(void)
     take_down();
 }
 
+/* The SERVER's node asks for the count reset (the other direction from the two tests above),
+ * after `at_frame` frames of the read. Its reachability request is out, and until the reply
+ * comes the server must not send new datagrams: they would carry numbers of the old count and
+ * reach the client after its reset, where the next datagram with the same number is taken for a
+ * repeat and dropped. Measured before the fix: a restart after two frames left the read hanging
+ * for 30 s with no bytes; restarts at later frames happened to work. */
+static void a_restart_asked_by_the_server_is_survived(unsigned at_frame)
+{
+    uint32_t t_start;
+
+    bring_up(false, NULL);
+    pattern(s_content, 9000u, 28u);
+    CHECK(store_add("SRVRESET:DATA", s_content, 9000u) >= 0);
+    client_init(0, 2);
+    read_one(0, "SRVRESET:DATA");
+    while (s_srv.stats.frames_out < at_frame && s_sink[0].done_calls == 0 && s_now < 20000u)
+    {
+        step();
+    }
+    CHECK(s_sink[0].done_calls == 0);
+    t_start = s_now;
+    CHECK_EQ(xmsg_node_resync(&s_b, CLIENT_NODE, s_now), XMSG_OK);
+    run_until_done(1, 60000u);
+    CHECK(s_now - t_start < 1000u);
+    CHECK_EQ(s_sink[0].done_calls, 1);
+    CHECK_EQ(s_sink[0].result, 0);
+    CHECK_EQ(s_sink[0].got, 9000u);
+    CHECK(memcmp(s_sink[0].file, s_content, 9000u) == 0);
+    check_all_free();
+    take_down();
+}
+
 /* Everything the client node writes back is held for longer than the server's acknowledgement
  * timeout, in the middle of a read. The server's connector has no acknowledgement for the frame
  * it has out, so it sends the frame again (BUGS.md S4: this path had never run). The file must
@@ -1106,6 +1138,10 @@ int main(void)
     a_letter_while_a_close_is_in_flight_gets_its_own_port();
     a_slow_store_is_waited_for();
     a_peer_restart_mid_transfer_is_survived();
+    for (unsigned f = 2; f <= 9; f++)
+    {
+        a_restart_asked_by_the_server_is_survived(f);
+    }
     a_count_reset_early_does_not_hold_back_acknowledgements();
     a_late_acknowledgement_makes_the_server_send_again();
     a_refused_frame_is_sent_again();

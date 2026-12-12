@@ -1144,6 +1144,18 @@ static int send_commit(XmsgNode *n, uint16_t peer_node, const XmsgSubhdr *sub, s
     {
         return XMSG_EAGAIN;
     }
+    /* Our reachability request is out and the peer has not answered: the peer will start its
+     * count for us at 0 when it does. A datagram sent now carries a number of the old count and
+     * reaches the peer after the reset, where it is taken for a new datagram of the new count;
+     * a later datagram with the same number is then taken for its repeat and dropped. (Measured:
+     * a read whose server asked for the reset after two frames hung for 30 s.) The sessions
+     * send what is waiting again when the reply comes (on_peer_restart). The hold ends after
+     * resync_timeout_ms, so a peer that never answers cannot stop us for ever. */
+    if (n->resync_pending && n->resync_peer == peer_node &&
+        (int32_t)(now_ms - n->resync_sent_ms) < (int32_t)n->cfg.resync_timeout_ms)
+    {
+        return XMSG_EAGAIN;
+    }
     rc = xmsg_flags1_allocate(&n->flags1, peer_node, &flags1);
     if (rc != XMSG_OK)
     {
