@@ -31,6 +31,16 @@ void xmsg_task_block_words(const XmsgTaskBlock *t, uint16_t out[XMSG_TASK_BLOCK_
     memcpy(out, t, sizeof *t);
 }
 
+void xmsg_message_element_words(const XmsgMessageElement *m, uint16_t out[XMSG_MESSAGE_ELEMENT_WORDS])
+{
+    memcpy(out, m, sizeof *m);
+}
+
+void xmsg_message_header_words(const XmsgMessageHeader *h, uint16_t out[XMSG_MESSAGE_HEADER_WORDS])
+{
+    memcpy(out, h, sizeof *h);
+}
+
 /* The word at addr in bank 0 when it is in a table: 1 and *w, else 0. */
 static int bank0_word(const XmsgTables *t, uint32_t addr, uint16_t *w)
 {
@@ -63,6 +73,15 @@ static int bank0_word(const XmsgTables *t, uint32_t addr, uint16_t *w)
         uint16_t words[XMSG_TASK_BLOCK_WORDS];
         xmsg_task_block_words(&t->tasks[d / XMSG_TASK_BLOCK_WORDS], words);
         *w = words[d % XMSG_TASK_BLOCK_WORDS];
+        return 1;
+    }
+    const uint32_t mes_end = (uint32_t)b->x8mes + (uint32_t)b->x7mes * XMSG_MESSAGE_ELEMENT_WORDS;
+    if (t->messages && addr >= b->x8mes && addr < mes_end)
+    {
+        const uint32_t d = addr - b->x8mes;
+        uint16_t words[XMSG_MESSAGE_ELEMENT_WORDS];
+        xmsg_message_element_words(&t->messages[d / XMSG_MESSAGE_ELEMENT_WORDS], words);
+        *w = words[d % XMSG_MESSAGE_ELEMENT_WORDS];
         return 1;
     }
     return 0;

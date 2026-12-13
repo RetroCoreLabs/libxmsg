@@ -22,6 +22,7 @@
 static XmsgSystemElement s_systems[01000];
 static XmsgPortElement s_ports[0176];
 static XmsgTaskBlock s_tasks[0120];
+static XmsgMessageElement s_messages[0400];
 static XmsgTables s_t;
 
 /* The basefield words of the block at 120000B, from 120200B. */
@@ -76,6 +77,7 @@ static void fill_lane2_state(void)
     s_t.systems = s_systems;
     s_t.ports = s_ports;
     s_t.tasks = s_tasks;
+    s_t.messages = s_messages;
     set_port(1, 0, 0100004, 0152563, 024);
     set_port(2, 0, 0100000, 0152667, 075);
     set_port(3, 0160032, 0100000, 0152667, 072);
@@ -100,6 +102,23 @@ static void fill_lane2_state(void)
         s_systems[i].xschn = i < 0777 ? (uint16_t)(011670u + 9u * (i + 1u)) : 0u;
     }
     s_t.heads[4] = 011670;
+    /* The message table from X8MES 161605B (block 161400B). Every element's header is in bank 7
+     * (XMHAB's low bits) at 21B words per element from 0 (XMHAW 0, 21B, 42B, ...). Elements 0-2:
+     * 5MACT set and XMCHN their own address. Element 3 (161616B) is XMCUR, the message whose
+     * header YMSWP swapped into the basefield: 5MACT clear and XMCHN 161621B, as lane 2 had them.
+     * XMUSE 4, and from element 4 (XMFRE 161621B) the free chain in address order. */
+    for (unsigned e = 0; e < 0400; e++)
+    {
+        XmsgMessageElement *m = &s_messages[e];
+        const int active = e < 3u;
+        m->xmchn = (uint16_t)(0161605u + 3u * (active ? e : e + 1u));
+        if (e == 0377u)
+        {
+            m->xmchn = 0u;
+        }
+        m->xmhab = (uint16_t)(7u | (active ? 1u << XMSG_5MACT : 0u));
+        m->xmhaw = (uint16_t)(021u * e);
+    }
 }
 
 /* Word i of a block: what the tables must give, from lane 2's word, by what lies there. */
@@ -122,6 +141,10 @@ static uint16_t expected(uint16_t bank, uint32_t a, uint16_t lane2)
     {
         /* XPSTA: bits 15, 4, 2 only (bits 0 and 3: owner decision 2026-12-13, 0) */
         return (a - b->x8prt) % 7u == 1u ? (uint16_t)(lane2 & 0100024u) : lane2;
+    }
+    if (a >= b->x8mes && a < b->x8mes + 0400u * 3u)
+    {
+        return lane2; /* the message table, filled by name */
     }
     if (a >= b->x8tsk && a < b->x8tsk + 0120u * 042u)
     {
@@ -176,11 +199,30 @@ static void reads_outside_stop(void)
     CHECK_EQ(xmsg_tables_read(&s_t, 7, 0120000, 256, got, &why), 0);
 }
 
+/* The header struct is the basefield's swapped-in copy XMTHD..XMPRT, word for word: lane 2's XMCUR
+ * header as the basefield holds it, serialized from the struct. */
+static void header_is_the_basefield_copy(void)
+{
+    XmsgBasefield b;
+    memcpy(&b, &lane2_b0_120000[0200], sizeof b);
+    XmsgMessageHeader h;
+    memcpy(&h, &b.xmthd, sizeof h);
+    uint16_t words[XMSG_MESSAGE_HEADER_WORDS];
+    xmsg_message_header_words(&h, words);
+    for (unsigned i = 0; i < XMSG_MESSAGE_HEADER_WORDS; i++)
+    {
+        CHECK_EQ(words[i], lane2_b0_120000[0200 + 0134 + i]);
+    }
+    CHECK_EQ(h.xmdsy, b.xmdsy);
+    CHECK_EQ(h.xmprt, b.xmprt);
+}
+
 int main(void)
 {
     basefield_layout_fits_the_symbol_file();
     fill_lane2_state();
     blocks_match_lane2();
     reads_outside_stop();
+    header_is_the_basefield_copy();
     TEST_DONE();
 }

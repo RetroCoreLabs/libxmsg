@@ -268,6 +268,68 @@ typedef struct XmsgTaskBlock
 
 #define XMSG_TASK_BLOCK_WORDS 042u
 
+/* ---- the message table element: XMSG-POFTABS-L03.SYMB `DISP 5MLEN=0`, 3 words ------------- */
+typedef struct XmsgMessageElement
+{
+    uint16_t xmchn; /* +0 XMCHN  chain through the lists of messages (free chain XMFRE, port queues) */
+    uint16_t xmhab; /* +1 XMHAB  bank of the message header, with the 5MACT and 5MPCM bits */
+    uint16_t xmhaw; /* +2 XMHAW  word in that bank of the message header */
+} XmsgMessageElement;
+
+#define XMSG_MESSAGE_ELEMENT_WORDS 3u
+/* XMHAB bits (octal in the symbol file: 17, 16). The kernel L03 sets 5MACT when it takes an
+ * element (YMGET 130442B-130445B: LDA ,X 1; AND with a mask word; BSET ONE 170; STA ,X 1). The
+ * mask's value and which bits YMSWP takes as the bank were not read. */
+#define XMSG_5MACT 15u /* message unit in use */
+#define XMSG_5MPCM 14u /* message is port current (the port's address is in XMPRT) */
+
+/* ---- the message header (XM-block): XMSG-POFTABS-L03.SYMB, XM5BS to XM5BE, 21B words -------
+ * The same 17 words as the basefield's swapped-in copy XMTHD..XMPRT (+134 to +154), which YMSWP
+ * fills from the header of the current message XMCUR. The first 7 words (XM5HS to XM5HE, XMTHD to
+ * XMCSM) go over the link exactly as they lie ("Next block is sent directly over link. Do NOT
+ * split up!"). */
+typedef struct XmsgMessageHeader
+{
+    uint16_t xmthd; /* +00 XMTHD  XNET transport header, X5THD; XMGAD for gateway software */
+    uint16_t xmsta; /* +01 XMSTA  message status word (bit 17B must be set) */
+    uint16_t xmdsy; /* +02 XMDSY  destination system (XMDST, the magic number, with XMDPT) */
+    uint16_t xmdpt; /* +03 XMDPT  destination port/random */
+    uint16_t xmssy; /* +04 XMSSY  sending system (XMSRC, with XMSPT) */
+    uint16_t xmspt; /* +05 XMSPT  sending port/random */
+    uint16_t xmcsm; /* +06 XMCSM  datagram checksum, or without checksum the message size (XMSIZ) */
+    uint16_t xmlix; /* +07 XMLIX  link index (kernel to net, net to kernel); IOC: low part of XMPOM */
+    uint16_t xmsiz; /* +10 XMSIZ  direct message buffer size in bytes */
+    uint16_t xmdab; /* +11 XMDAB  bank of the direct data buffer */
+    uint16_t xmdaw; /* +12 XMDAW  word in bank of the direct data buffer */
+    uint16_t xmlen; /* +13 XMLEN  current direct message length in bytes */
+    uint16_t xmscr; /* +14 XMSCR  while owned: the read/write pointer; net to kernel: status */
+    uint16_t xmtim; /* +15 XMTIM  network timeout */
+    uint16_t xmtpt; /* +16 XMTPT  the owner's task block */
+    uint16_t xmall; /* +17 XMALL  the task that allocated it; XMSNA while being received */
+    uint16_t xmprt; /* +20 XMPRT  the port for which it is current; XMSEQ datagram number */
+} XmsgMessageHeader;
+
+#define XMSG_MESSAGE_HEADER_WORDS 021u
+/* XM5HL: the transport header's length in bytes, XMTHD to XMCSM (7 words) */
+#define XMSG_XM5HL 016u
+/* X5THD: put in XMTHD (version 2, protocol 1) */
+#define XMSG_X5THD 020400u
+/* XMSTA bits (octal in the symbol file), those a send modifies first (mask 5MMSM 777B) */
+#define XMSG_5MRED 0u  /* the whole message has been read */
+#define XMSG_5MRTN 1u  /* the message is being returned (non-delivery) */
+#define XMSG_5MSEC 2u  /* secure: return if not deliverable */
+#define XMSG_5MBNC 3u  /* bounce the message on the way out */
+#define XMSG_5MHIP 4u  /* high-priority message */
+#define XMSG_5MROU 5u  /* sent by the routing program */
+#define XMSG_5MPRV 6u  /* sent by a privileged task */
+#define XMSG_5MRND 7u  /* return on non-delivery (send secure, no wait) */
+#define XMSG_5MWRI 8u  /* the message has been written into (10B) */
+#define XMSG_5MMSM 0777u
+#define XMSG_5MBUF 9u  /* the data space was allocated from XMSG buffer space (11B) */
+#define XMSG_5MRCV 10u /* received message, it can be forwarded (12B) */
+#define XMSG_5MALL 12u /* allocated message, not released on XFREL (14B) */
+#define XMSG_5MUAL 13u /* exclusive use (15B) */
+
 _Static_assert(sizeof(XmsgBasefield) == XMSG_BASEFIELD_WORDS * 2u, "basefield is 177B words");
 _Static_assert(offsetof(XmsgBasefield, xsyid) == 060u * 2u, "XSYID at +060");
 _Static_assert(offsetof(XmsgBasefield, xshea) == 072u * 2u, "XSHEA at +072");
@@ -277,12 +339,21 @@ _Static_assert(sizeof(XmsgSystemElement) == XMSG_SYSTEM_ELEMENT_WORDS * 2u, "XS5
 _Static_assert(sizeof(XmsgPortElement) == XMSG_PORT_ELEMENT_WORDS * 2u, "5PLEN is 7 words");
 _Static_assert(sizeof(XmsgTaskBlock) == XMSG_TASK_BLOCK_WORDS * 2u, "5TLEN is 42B words");
 _Static_assert(offsetof(XmsgTaskBlock, xtcon) == 041u * 2u, "XTCON at +41");
+_Static_assert(sizeof(XmsgMessageElement) == XMSG_MESSAGE_ELEMENT_WORDS * 2u, "5MLEN is 3 words");
+_Static_assert(sizeof(XmsgMessageHeader) == XMSG_MESSAGE_HEADER_WORDS * 2u, "XM5LN is 21B words");
+_Static_assert(offsetof(XmsgMessageHeader, xmlix) == XMSG_XM5HL, "XM5HL: XMTHD..XMCSM is 7 words");
+_Static_assert(offsetof(XmsgMessageHeader, xmprt) == 020u * 2u, "XMPRT at +20");
+_Static_assert(offsetof(XmsgBasefield, xmprt) - offsetof(XmsgBasefield, xmthd)
+                   == offsetof(XmsgMessageHeader, xmprt),
+               "the basefield's swapped-in header XMTHD..XMPRT has the header's layout");
 
 /* One serializer per struct: the words in SINTRAN's order, out[0] the struct's first word. */
 void xmsg_basefield_words(const XmsgBasefield *b, uint16_t out[XMSG_BASEFIELD_WORDS]);
 void xmsg_system_element_words(const XmsgSystemElement *s, uint16_t out[XMSG_SYSTEM_ELEMENT_WORDS]);
 void xmsg_port_element_words(const XmsgPortElement *p, uint16_t out[XMSG_PORT_ELEMENT_WORDS]);
 void xmsg_task_block_words(const XmsgTaskBlock *t, uint16_t out[XMSG_TASK_BLOCK_WORDS]);
+void xmsg_message_element_words(const XmsgMessageElement *m, uint16_t out[XMSG_MESSAGE_ELEMENT_WORDS]);
+void xmsg_message_header_words(const XmsgMessageHeader *h, uint16_t out[XMSG_MESSAGE_HEADER_WORDS]);
 
 /* The whole table area as one kernel holds it, for the address-space reader below. The tables are
  * where the basefield says (X8PRT, X8TSK, X8SIR in bank XBTBK, the heads at XSHEA); the counts are
@@ -295,13 +366,16 @@ typedef struct XmsgTables
     const XmsgSystemElement *systems; /* basefield.x7sir elements from x8sir, bank xbtbk */
     const XmsgPortElement *ports;     /* basefield.x7prt elements from x8prt */
     const XmsgTaskBlock *tasks;       /* basefield.x7tsk blocks from x8tsk */
+    /* basefield.x7mes elements from x8mes, or NULL: then the message table's words are in none of
+     * the tables, as before the message table was added. */
+    const XmsgMessageElement *messages;
 } XmsgTables;
 
 /* What XFABR gives: n words of XMSG's area from address addr in bank (T bits 14-8) into out.
  * Bank 0 is the kernel's own space (basefield, heads, port and task tables), bank XBTBK the system
  * table. A word inside the area read but in none of these tables is 0: owner decision 2026-12-13,
- * such words (the kernel's code and work words around the basefield, the level-5 queue table, the
- * message table from X8MES) are never read by XMSG-COMMAND. A read none of whose words lies in a
+ * such words (the kernel's code and work words around the basefield, the level-5 queue table, and
+ * the message table from X8MES when `messages` is NULL) are never read by XMSG-COMMAND. A read none of whose words lies in a
  * table, or in another bank, gives 0 and *why names it; 1 when the words were given. */
 int xmsg_tables_read(const XmsgTables *t, uint16_t bank, uint16_t addr, uint16_t n, uint16_t *out,
                      const char **why);
