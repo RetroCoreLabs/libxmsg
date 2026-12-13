@@ -110,7 +110,8 @@ set(XMSG_SOURCES
     libxmsg/auth/auth_user.c
     libxmsg/auth/auth_login.c
     libxmsg/console/console.c
-    libxmsg/console/console_tad.c)
+    libxmsg/console/console_tad.c
+    libxmsg/kernel/xmsg_tables.c)
 
 if(NOT XMSG_SOURCES)
     set(XMSG_PLACEHOLDER_C "${CMAKE_CURRENT_BINARY_DIR}/xmsg_placeholder.c")

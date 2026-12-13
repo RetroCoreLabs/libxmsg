@@ -12,6 +12,7 @@ SINTRAN III XMSG over LAPB over HDLC. No threads, no sockets, no file system: th
 | [`term/`](term/README.md) | Telnet and command-line handling. |
 | [`auth/`](auth/README.md) | Users, passwords and the login dialogue. |
 | [`console/`](console/README.md) | The login and command line of a gateway. |
+| [`kernel/`](kernel/README.md) | The XMSG kernel's tables in SINTRAN's layout (basefield, systems, ports, tasks). |
 | [`log/`](log/README.md) | The one diagnostics channel. |
 | [`gen/`](gen/README.md) | Generated wire-format headers. |
 
