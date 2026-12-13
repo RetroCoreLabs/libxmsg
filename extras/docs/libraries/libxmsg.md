@@ -50,6 +50,8 @@ be the transport itself.
 - `xmsg_node_tick()` regularly, so timers run and queued frames go out;
 - `xmsg_node_link_start()` when a peer appears, `xmsg_node_transport_lost()` when it goes.
 
+When the transport is lost, the node drops what was on the line: the link window and the acknowledgements waiting to go out. It keeps no list of sent letters and has no resend timer; the caller keeps the body and the Flags1 of a letter it sent (`flags1_used` from `xmsg_node_send_commit()`). The node's count to the peer survives the cut, so once the link is ready again the caller sends the letter again with `xmsg_node_send_repeat()` at the same number. A repeat spends no number. A real SINTRAN does the same, 19.9 s after the first send.
+
 `xmsg_node_is_ready()` says when the link is up and datagrams may flow. Framing is a setting of
 the node: `XMSG_FRAMING_ASYNC` for a byte stream (TCP, USB serial), `XMSG_FRAMING_RAW` for line
 hardware that already frames and checks the FCS.

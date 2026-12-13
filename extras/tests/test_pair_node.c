@@ -407,6 +407,113 @@ static void a_forwarded_datagram_keeps_the_source_system_it_was_given(void)
     CHECK_EQ(s_sess_b.bad_bodies, 0);
 }
 
+/* A letter is on the line when the line is cut and never arrives. The application keeps its body
+ * and Flags1 (the node keeps no list of letters; ndmonlib's mon_xmsg_net does) and, when the line
+ * is back and settled, sends it again with xmsg_node_send_repeat at the SAME number. Measured on a
+ * real SINTRAN (nd-lang docs/measurements/xmsg-link-cut-with-letter-lane2-2026-12-12.md, boots R
+ * and S): the resend carries the same bytes and the same Flags1, with no reachability request in
+ * between, and the letters waiting at the cut go out again in their old order.
+ * This test pins what the application relies on: the node's count survives the cut (no reset at
+ * link up), a repeat at the old number is taken as a NEW letter by a peer that never saw it, and it
+ * spends no number, so the next letter is the one after. */
+static void a_letter_of_a_cut_line_can_be_sent_again_at_its_number(void)
+{
+    uint8_t *body;
+    size_t cap;
+    size_t len;
+    uint16_t first = 0xFFFF;
+    uint16_t second = 0xFFFF;
+
+    memset(&s_store_a, 0, sizeof s_store_a);
+    memset(&s_store_b, 0, sizeof s_store_b);
+    uint32_t now = bring_up(0, NULL, NULL);
+    session_init(&s_sess_a, &s_a, 102, 0);
+    session_init(&s_sess_b, &s_b, 100, 0);
+    s_sess_b.base.peer_system = 0;
+
+    /* Two letters go onto the line; the cut comes before either reaches the peer. */
+    XmsgSubhdr sub[2];
+    size_t lens[2];
+    for (unsigned k = 0; k < 2; k++)
+    {
+        CHECK_EQ(xmsg_node_send_begin(&s_a, &body, &cap), XMSG_OK);
+        lens[k] = body_for(k, body);
+        sub[k] = (XmsgSubhdr){0x96,
+                              0x84,
+                              102,
+                              s_sess_b.base.local_port,
+                              0,
+                              s_sess_a.base.local_port,
+                              (uint16_t)lens[k]};
+        CHECK_EQ(xmsg_node_send_commit(&s_a, 102, &sub[k], lens[k], now, k == 0 ? &first : &second),
+                 XMSG_OK);
+    }
+    CHECK_EQ(second, (uint16_t)(first + 1u));
+    CHECK_EQ(xmsg_flags1_peek(&s_a.flags1, 102), (uint16_t)(first + 2u));
+
+    /* The cut: both transports go, and what was in flight with them. */
+    xmsg_node_transport_lost(&s_a);
+    xmsg_node_transport_lost(&s_b);
+    test_pair_init(&s_pair);
+    CHECK(!xmsg_node_is_up(&s_a));
+    CHECK(!xmsg_node_is_up(&s_b));
+    CHECK_EQ(s_sess_b.received, 0);
+    /* Our count to the peer is what it was. */
+    CHECK_EQ(xmsg_flags1_peek(&s_a.flags1, 102), (uint16_t)(first + 2u));
+
+    /* The line comes back: both sides start the link again, no reachability exchange. */
+    xmsg_node_link_start(&s_a, now);
+    xmsg_node_link_start(&s_b, now);
+    for (uint32_t end = now + 5000;
+         !(xmsg_node_is_ready(&s_a) && xmsg_node_is_ready(&s_b)) && now < end;)
+    {
+        now++;
+        pump_pair(now);
+    }
+    CHECK(xmsg_node_is_ready(&s_a));
+    CHECK(xmsg_node_is_ready(&s_b));
+    CHECK_EQ(s_a.stats.reach_in + s_b.stats.reach_in, 0);
+    CHECK_EQ(xmsg_flags1_peek(&s_a.flags1, 102), (uint16_t)(first + 2u));
+
+    /* The resend, in the old order, at the old numbers. */
+    for (unsigned k = 0; k < 2; k++)
+    {
+        CHECK_EQ(xmsg_node_send_begin(&s_a, &body, &cap), XMSG_OK);
+        len = body_for(k, body);
+        CHECK_EQ(len, lens[k]);
+        CHECK_EQ(xmsg_node_send_repeat(&s_a, 102, &sub[k], len, (uint16_t)(first + k), now),
+                 XMSG_OK);
+    }
+    for (uint32_t end = now + 2000; (s_sess_b.received < 2 || s_sess_a.delivered < 2) && now < end;)
+    {
+        now++;
+        pump_pair(now);
+    }
+    CHECK_EQ(s_sess_b.received, 2);
+    CHECK_EQ(s_sess_b.repeats, 0);
+    CHECK_EQ(s_sess_b.misordered, 0);
+    CHECK_EQ(s_sess_b.bad_bodies, 0);
+    CHECK_EQ(s_b.stats.repeats, 0);
+    CHECK_EQ(s_sess_a.delivered, 2);
+    CHECK_EQ(s_b.stats.errors_in + s_a.stats.errors_in, 0);
+    /* A repeat spends no number: the next new letter is the one after the two. */
+    CHECK_EQ(xmsg_flags1_peek(&s_a.flags1, 102), (uint16_t)(first + 2u));
+    CHECK_EQ(xmsg_node_send_begin(&s_a, &body, &cap), XMSG_OK);
+    len = body_for(2, body);
+    XmsgSubhdr third = {
+        0x96, 0x84, 102, s_sess_b.base.local_port, 0, s_sess_a.base.local_port, (uint16_t)len};
+    uint16_t used = 0xFFFF;
+    CHECK_EQ(xmsg_node_send_commit(&s_a, 102, &third, len, now, &used), XMSG_OK);
+    CHECK_EQ(used, (uint16_t)(first + 2u));
+    for (uint32_t end = now + 2000; s_sess_b.received < 3 && now < end;)
+    {
+        now++;
+        pump_pair(now);
+    }
+    CHECK_EQ(s_sess_b.received, 3);
+    CHECK_EQ(s_sess_b.misordered, 0);
+}
+
 static void faulty_wire_traffic(void)
 {
     TestFaults fa = {9, 0, 11, 5, false};
@@ -675,6 +782,7 @@ int main(void)
     printf("[pair_node]\n");
     clean_wire_traffic();
     a_forwarded_datagram_keeps_the_source_system_it_was_given();
+    a_letter_of_a_cut_line_can_be_sent_again_at_its_number();
     faulty_wire_traffic();
     repeat_is_flagged_and_restart_continues_the_sequence();
     resync_starts_both_counts_again_at_zero();
