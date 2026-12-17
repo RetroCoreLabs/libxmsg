@@ -727,6 +727,31 @@ static void onward_session(void)
     clear(&f);
     console_onward_state(s, CONSOLE_ONWARD_FAILED, 4);
     CHECK(has(&f, "<session failed, error 4>"));
+
+    /* Enter from a telnet client in line mode is CR LF (Windows telnet), and the LF is part of
+     * that one key, not a second Enter. It reached the ND as a second line end and was echoed
+     * (a blank line before "Password:", and the password one prompt late; Ronny 2026-12-17). The
+     * LF of CR LF is dropped here as the line editor drops it at the prompt (term_line.h). */
+    type(s, "connect 103\r", 300);
+    console_onward_state(s, CONSOLE_ONWARD_RUNNING, 0);
+    s_node.typed_len = 0;
+    clear(&f);
+    type(s, "ab\r\n", 301);
+    CHECK(s_node.typed_len == 3 && memcmp(s_node.typed, "ab\r", 3) == 0);
+    CHECK(strcmp(f.out, "ab") == 0); /* no echo of the LF either */
+    /* The rule is about the byte right after a CR: the same pair split over two reads, a CR
+     * alone, and a bare LF (a Ctrl-J, not an Enter) behave as they should. */
+    s_node.typed_len = 0;
+    type(s, "x\r", 302);
+    type(s, "\n", 303);
+    CHECK(s_node.typed_len == 2 && memcmp(s_node.typed, "x\r", 2) == 0);
+    s_node.typed_len = 0;
+    type(s, "\r", 304);
+    type(s, "y", 305);
+    CHECK(s_node.typed_len == 2 && memcmp(s_node.typed, "\ry", 2) == 0);
+    s_node.typed_len = 0;
+    type(s, "\n", 306);
+    CHECK(s_node.typed_len == 1 && s_node.typed[0] == '\n');
 }
 
 static void direct_mode_and_line_lost(void)

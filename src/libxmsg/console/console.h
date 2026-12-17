@@ -313,7 +313,8 @@ typedef struct ConsoleSession
     ConsoleOnward onward;
     bool onward_echo; /**< the onward host wants typed keys shown (its ECKM) */
     bool hangup_sent;
-    bool listing;        /**< a LIST or NAMES walk is running; the prompt waits for its end */
+    bool session_after_cr; /**< in a session: the last typed byte was CR, so a LF is its pair */
+    bool listing;       /**< a LIST or NAMES walk is running; the prompt waits for its end */
     bool listing_names;  /**< ... and it is NAMES */
     bool app_pending;    /**< an application command answered 2; the prompt waits */
     bool far_echo_known; /**< OWN_ECHO line: the echo state last sent */

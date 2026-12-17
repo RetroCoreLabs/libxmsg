@@ -353,6 +353,7 @@ static bool onward_start(ConsoleSession *s, const char *system, uint32_t now_ms)
     s->onward = CONSOLE_ONWARD_OPENING;
     s->onward_echo = true;
     s->typed_len = 0;
+    s->session_after_cr = false;
     s->hangup_sent = false;
     term_keyseq_init(&s->keys, line_is(s, CONSOLE_LINE_ESCAPE_MSG) ? 0u : s->host->cfg.escape_ms,
                      s->host->cfg.keyseq_ms);
@@ -1727,6 +1728,18 @@ void console_input(ConsoleSession *s, const uint8_t *bytes, size_t len, uint32_t
     {
         if (s->phase == CONSOLE_PH_SESSION)
         {
+            /* A telnet client in line mode sends Enter as CR LF (Windows telnet). The LF is
+             * the other half of that one key: sent on, it was a second Enter for the host and
+             * was echoed (a blank line before "Password:", and the password one prompt late;
+             * Ronny 2026-12-17). The line editor drops it at the prompt the same way
+             * (term_line.h). A bare LF, not right after a CR, goes through as typed. The NUL of
+             * CR NUL is dropped earlier, in term_telnet.c. */
+            if (s->session_after_cr && bytes[i] == 0x0Au)
+            {
+                s->session_after_cr = false;
+                continue;
+            }
+            s->session_after_cr = (bytes[i] == CR);
             session_byte(s, bytes[i], now_ms);
         }
         else if (s->phase == CONSOLE_PH_FREE || s->phase == CONSOLE_PH_DRAIN)
