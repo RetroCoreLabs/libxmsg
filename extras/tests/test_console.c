@@ -9,6 +9,7 @@
  * PBKDF2 count so the test runs fast.
  */
 #include "libxmsg/console/console.h"
+#include "libxmsg/term/term_telnet.h"
 #include "libxmsg/xmsg_errors.h"
 
 #include "test_util.h"
@@ -1165,6 +1166,46 @@ static void names_of_a_system_and_own_system_refused(void)
     CHECK_EQ(s_node.opens, 0);
 }
 
+/* The whole way in: the raw bytes a telnet client sends (its option talk, the CR LF or CR NUL of
+ * Enter) through term_telnet_rx, as XMSGGW's telnet task does, into the console, to what the host
+ * session receives. Ronny 2026-12-17: Windows telnet's Enter showed a blank line before
+ * "Password:" and a correct login failed. */
+static void telnet_client_bytes_to_the_session(void)
+{
+    static const uint8_t client[] = {
+        0xFF, 0xFB, 0x18,       /* IAC WILL TERMINAL-TYPE: option talk, no data */
+        'a',  'b',  '\r', '\n', /* Enter as Windows telnet sends it: CR LF */
+        'c',  '\r', 0x00,       /* Enter as a client that sends CR NUL */
+        'd',  '\r', '\n', 'e', '\r', '\n'};
+    static const uint8_t want[] = {'a', 'b', '\r', 'c', '\r', 'd', '\r', 'e', '\r'};
+    FakeLine f;
+    ConsoleLine l = make_line(&f, 0);
+    ConsoleSession *s;
+    TermTelnet tn;
+    uint8_t open[16];
+    setup(CONSOLE_MODE_PROMPT);
+    s = login(&f, &l, "alice", "pw");
+    type(s, "connect 103\r", 400);
+    console_onward_state(s, CONSOLE_ONWARD_RUNNING, 0);
+    s_node.typed_len = 0;
+
+    term_telnet_init(&tn, false);
+    CHECK(term_telnet_open(&tn, open, sizeof open) > 0);
+    for (size_t i = 0; i < sizeof client; i++)
+    {
+        uint8_t reply[TERM_TELNET_REPLY_MAX];
+        size_t reply_len = 0;
+        int d = term_telnet_rx(&tn, client[i], reply, &reply_len);
+        if (d >= 0)
+        {
+            uint8_t b = (uint8_t)d;
+            console_input(s, &b, 1, 401u + (uint32_t)i);
+        }
+    }
+    CHECK_EQ(s_node.typed_len, sizeof want);
+    CHECK(s_node.typed_len == sizeof want && memcmp(s_node.typed, want, sizeof want) == 0);
+}
+
 int main(void)
 {
     printf("[console]\n");
@@ -1179,5 +1220,6 @@ int main(void)
     help_and_completion();
     application_command_answered_later();
     names_of_a_system_and_own_system_refused();
+    telnet_client_bytes_to_the_session();
     TEST_DONE();
 }
