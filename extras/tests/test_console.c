@@ -1176,7 +1176,7 @@ static void telnet_client_bytes_to_the_session(void)
         0xFF, 0xFB, 0x18,       /* IAC WILL TERMINAL-TYPE: option talk, no data */
         'a',  'b',  '\r', '\n', /* Enter as Windows telnet sends it: CR LF */
         'c',  '\r', 0x00,       /* Enter as a client that sends CR NUL */
-        'd',  '\r', '\n', 'e', '\r', '\n'};
+        'd',  '\r', '\n', 'e',  '\r', '\n'};
     static const uint8_t want[] = {'a', 'b', '\r', 'c', '\r', 'd', '\r', 'e', '\r'};
     FakeLine f;
     ConsoleLine l = make_line(&f, 0);

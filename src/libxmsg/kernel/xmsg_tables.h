@@ -271,7 +271,8 @@ typedef struct XmsgTaskBlock
 /* ---- the message table element: XMSG-POFTABS-L03.SYMB `DISP 5MLEN=0`, 3 words ------------- */
 typedef struct XmsgMessageElement
 {
-    uint16_t xmchn; /* +0 XMCHN  chain through the lists of messages (free chain XMFRE, port queues) */
+    /* +0 XMCHN  chain through the lists of messages (free chain XMFRE, port queues) */
+    uint16_t xmchn;
     uint16_t xmhab; /* +1 XMHAB  bank of the message header, with the 5MACT and 5MPCM bits */
     uint16_t xmhaw; /* +2 XMHAW  word in that bank of the message header */
 } XmsgMessageElement;
@@ -297,7 +298,8 @@ typedef struct XmsgMessageHeader
     uint16_t xmssy; /* +04 XMSSY  sending system (XMSRC, with XMSPT) */
     uint16_t xmspt; /* +05 XMSPT  sending port/random */
     uint16_t xmcsm; /* +06 XMCSM  datagram checksum, or without checksum the message size (XMSIZ) */
-    uint16_t xmlix; /* +07 XMLIX  link index (kernel to net, net to kernel); IOC: low part of XMPOM */
+    /* +07 XMLIX  link index (kernel to net, net to kernel); IOC: low part of XMPOM */
+    uint16_t xmlix;
     uint16_t xmsiz; /* +10 XMSIZ  direct message buffer size in bytes */
     uint16_t xmdab; /* +11 XMDAB  bank of the direct data buffer */
     uint16_t xmdaw; /* +12 XMDAW  word in bank of the direct data buffer */
@@ -315,15 +317,15 @@ typedef struct XmsgMessageHeader
 /* X5THD: put in XMTHD (version 2, protocol 1) */
 #define XMSG_X5THD 020400u
 /* XMSTA bits (octal in the symbol file), those a send modifies first (mask 5MMSM 777B) */
-#define XMSG_5MRED 0u  /* the whole message has been read */
-#define XMSG_5MRTN 1u  /* the message is being returned (non-delivery) */
-#define XMSG_5MSEC 2u  /* secure: return if not deliverable */
-#define XMSG_5MBNC 3u  /* bounce the message on the way out */
-#define XMSG_5MHIP 4u  /* high-priority message */
-#define XMSG_5MROU 5u  /* sent by the routing program */
-#define XMSG_5MPRV 6u  /* sent by a privileged task */
-#define XMSG_5MRND 7u  /* return on non-delivery (send secure, no wait) */
-#define XMSG_5MWRI 8u  /* the message has been written into (10B) */
+#define XMSG_5MRED 0u /* the whole message has been read */
+#define XMSG_5MRTN 1u /* the message is being returned (non-delivery) */
+#define XMSG_5MSEC 2u /* secure: return if not deliverable */
+#define XMSG_5MBNC 3u /* bounce the message on the way out */
+#define XMSG_5MHIP 4u /* high-priority message */
+#define XMSG_5MROU 5u /* sent by the routing program */
+#define XMSG_5MPRV 6u /* sent by a privileged task */
+#define XMSG_5MRND 7u /* return on non-delivery (send secure, no wait) */
+#define XMSG_5MWRI 8u /* the message has been written into (10B) */
 #define XMSG_5MMSM 0777u
 #define XMSG_5MBUF 9u  /* the data space was allocated from XMSG buffer space (11B) */
 #define XMSG_5MRCV 10u /* received message, it can be forwarded (12B) */
@@ -343,8 +345,8 @@ _Static_assert(sizeof(XmsgMessageElement) == XMSG_MESSAGE_ELEMENT_WORDS * 2u, "5
 _Static_assert(sizeof(XmsgMessageHeader) == XMSG_MESSAGE_HEADER_WORDS * 2u, "XM5LN is 21B words");
 _Static_assert(offsetof(XmsgMessageHeader, xmlix) == XMSG_XM5HL, "XM5HL: XMTHD..XMCSM is 7 words");
 _Static_assert(offsetof(XmsgMessageHeader, xmprt) == 020u * 2u, "XMPRT at +20");
-_Static_assert(offsetof(XmsgBasefield, xmprt) - offsetof(XmsgBasefield, xmthd)
-                   == offsetof(XmsgMessageHeader, xmprt),
+_Static_assert(offsetof(XmsgBasefield, xmprt) - offsetof(XmsgBasefield, xmthd) ==
+                   offsetof(XmsgMessageHeader, xmprt),
                "the basefield's swapped-in header XMTHD..XMPRT has the header's layout");
 
 /* One serializer per struct: the words in SINTRAN's order, out[0] the struct's first word. */
@@ -352,7 +354,8 @@ void xmsg_basefield_words(const XmsgBasefield *b, uint16_t out[XMSG_BASEFIELD_WO
 void xmsg_system_element_words(const XmsgSystemElement *s, uint16_t out[XMSG_SYSTEM_ELEMENT_WORDS]);
 void xmsg_port_element_words(const XmsgPortElement *p, uint16_t out[XMSG_PORT_ELEMENT_WORDS]);
 void xmsg_task_block_words(const XmsgTaskBlock *t, uint16_t out[XMSG_TASK_BLOCK_WORDS]);
-void xmsg_message_element_words(const XmsgMessageElement *m, uint16_t out[XMSG_MESSAGE_ELEMENT_WORDS]);
+void xmsg_message_element_words(const XmsgMessageElement *m,
+                                uint16_t out[XMSG_MESSAGE_ELEMENT_WORDS]);
 void xmsg_message_header_words(const XmsgMessageHeader *h, uint16_t out[XMSG_MESSAGE_HEADER_WORDS]);
 
 /* The whole table area as one kernel holds it, for the address-space reader below. The tables are

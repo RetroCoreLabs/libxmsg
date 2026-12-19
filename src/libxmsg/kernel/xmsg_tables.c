@@ -31,7 +31,8 @@ void xmsg_task_block_words(const XmsgTaskBlock *t, uint16_t out[XMSG_TASK_BLOCK_
     memcpy(out, t, sizeof *t);
 }
 
-void xmsg_message_element_words(const XmsgMessageElement *m, uint16_t out[XMSG_MESSAGE_ELEMENT_WORDS])
+void xmsg_message_element_words(const XmsgMessageElement *m,
+                                uint16_t out[XMSG_MESSAGE_ELEMENT_WORDS])
 {
     memcpy(out, m, sizeof *m);
 }

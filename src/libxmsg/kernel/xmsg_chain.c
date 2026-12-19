@@ -9,7 +9,8 @@
 
 static int inside(const XmsgWords *mem, uint16_t a)
 {
-    return mem != NULL && mem->words != NULL && a >= mem->base && (size_t)(a - mem->base) < mem->nwords;
+    return mem != NULL && mem->words != NULL && a >= mem->base &&
+           (size_t)(a - mem->base) < mem->nwords;
 }
 
 uint16_t xmsg_words_get(const XmsgWords *mem, uint16_t a)
@@ -35,8 +36,8 @@ XmsgChainResult xmsg_chain_init(XmsgChainDesc *d, XmsgWords *mem, uint16_t first
     {
         return XMSG_CHAIN_OUTSIDE;
     }
-    if (count > 0u && (!inside(mem, first) ||
-                       !inside(mem, (uint16_t)(first + (uint16_t)(size * count) - 1u))))
+    if (count > 0u &&
+        (!inside(mem, first) || !inside(mem, (uint16_t)(first + (uint16_t)(size * count) - 1u))))
     {
         return XMSG_CHAIN_OUTSIDE;
     }
@@ -77,7 +78,7 @@ XmsgChainResult xmsg_chain_alloc(XmsgChainDesc *d, XmsgWords *mem, uint16_t *ele
     {
         return XMSG_CHAIN_OUTSIDE;
     }
-    d->use++; /* 132635B-132636B */
+    d->use++;            /* 132635B-132636B */
     if (d->max < d->use) /* 132637B-132642B */
     {
         d->max = d->use;
@@ -98,7 +99,7 @@ XmsgChainResult xmsg_chain_release(XmsgChainDesc *d, XmsgWords *mem, uint16_t el
     {
         return XMSG_CHAIN_BROKEN;
     }
-    d->use--;                                /* 132657B */
+    d->use--;                                 /* 132657B */
     (void)xmsg_words_set(mem, elem, d->head); /* 132660B-132663B: in front of the head */
     d->head = elem;
     return XMSG_CHAIN_OK;

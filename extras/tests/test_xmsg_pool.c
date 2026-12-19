@@ -16,8 +16,8 @@
 
 #include "test_util.h"
 
-#define BANK 7u
-#define START 0052000u
+#define BANK    7u
+#define START   0052000u
 #define END_RAW 0133777u /* 25 pages from 052000B, last word */
 
 static uint16_t s_words[0062000];

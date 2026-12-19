@@ -10,10 +10,10 @@
  */
 #include "libxmsg/kernel/xmsg_pool.h"
 
-#define UNIT_MASK 0177760u /* 16-word unit (AND at 133051B) */
-#define SIZE_MASK 0177774u /* header without its two flag bits (AND at 133262B / 133416B) */
-#define HDR_FREE 01u       /* bit 0: this block is free */
-#define HDR_PREV_FREE 02u  /* bit 1: the block before this one is free */
+#define UNIT_MASK     0177760u /* 16-word unit (AND at 133051B) */
+#define SIZE_MASK     0177774u /* header without its two flag bits (AND at 133262B / 133416B) */
+#define HDR_FREE      01u      /* bit 0: this block is free */
+#define HDR_PREV_FREE 02u      /* bit 1: the block before this one is free */
 
 static uint16_t *at(XmsgPool *p, uint16_t addr)
 {
@@ -128,12 +128,12 @@ XmsgPoolResult xmsg_pool_get(XmsgPool *pool, uint16_t bytes, uint16_t *bank, uin
         {
             return XMSG_POOL_BROKEN;
         }
-        hdr = rd(pool, x); /* 133117B */
+        hdr = rd(pool, x);                         /* 133117B */
         if ((hdr & HDR_FREE) != 0u && hdr >= want) /* 133120B-133123B, unsigned compare */
         {
             uint16_t used_words = (uint16_t)(want << 2);
             uint16_t rest = (uint16_t)((uint16_t)(hdr & (uint16_t)~HDR_FREE) - want); /* 133202B */
-            uint16_t next = (uint16_t)(x + used_words);                              /* 133204B */
+            uint16_t next = (uint16_t)(x + used_words);                               /* 133204B */
             /* 133126B-133131B: a block that would run past the end of the bank is not built. */
             if ((uint32_t)x + used_words - 1u > 0177777u)
             {
