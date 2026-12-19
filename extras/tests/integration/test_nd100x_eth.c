@@ -11,6 +11,7 @@
  *   ND100X_OUR_NODE   our system number (default 102)
  *   ND100X_LINK_ID    our link id (default 0x2143, the id captured from D102)
  *   ND100X_WAIT_MS    how long to wait for each step (default 60000)
+ *   ND100X_PEER_OPENS set: send no connection request, wait for the machine to open one
  *
  * What is checked: the RETH hello comes back; our connection request is answered and the link
  * reaches UP; the link settles; after a reachability request (xmsg_node_resync) to the machine,
@@ -155,6 +156,7 @@ int main(void)
     uint16_t own = env_number("ND100X_OUR_NODE", 102);
     uint16_t link_id = env_number("ND100X_LINK_ID", 0x2143);
     uint32_t wait = env_number("ND100X_WAIT_MS", 60000);
+    const bool peer_opens = getenv("ND100X_PEER_OPENS") != NULL;
     s_t0 = now_ms();
 
     xmsg_tcp_init(&s_tcp);
@@ -171,7 +173,8 @@ int main(void)
     cb.link_state = on_link;
     s_inner = xmsg_reth_transport(&s_reth);
     NdEthTransport traced = {NULL, traced_send};
-    CHECK_EQ(xmsg_node_init_ndeth(&s_node, &cfg, &ports, &cb, &s_eth, link_id, peer, &traced),
+    CHECK_EQ(xmsg_node_init_ndeth(&s_node, &cfg, &ports, &cb, &s_eth, link_id,
+                                  peer_opens ? 0u : peer, &traced),
              XMSG_OK);
     xmsg_log_set_level(XMSG_LOG_NODE, XMSG_LOG_DEBUG);
 

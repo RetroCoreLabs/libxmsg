@@ -74,6 +74,16 @@ static void on_link_state(void *ctx, int state, bool up, const char *reason)
     {
         /* The settle clock starts now; data waits until the link has been quiet. */
         n->quiet_valid = false;
+        /* No settle on the Ethernet link. MEASURED 2026-12-19 on a private nd100x (SINTRAN K,
+         * COSMOS on Ethernet): after confirming our request the machine sent its 1F again ten
+         * times, ~230 ms apart; each restarted the 500 ms settle, so our first data frame left
+         * only after the repeats had stopped, and the machine answered it with a disconnect
+         * request 60. In RetroIO's 2026-11-21 capture D102's first data frame left 4 ms after
+         * D100's 1F. The settle exists for LAPB's start-up bursts of SABMs (see xmsg_node.h). */
+        if (!n->settle)
+        {
+            n->ready = true;
+        }
     }
     XMSG_LOG(XMSG_LOG_NODE, XMSG_LOG_INFO, "link %s up=%d: %s", n->link.ops->state_name(state),
              up ? 1 : 0, reason);
@@ -152,6 +162,7 @@ int xmsg_node_init(XmsgNode *n, const XmsgNodeConfig *cfg, const XmsgPorts *port
         return XMSG_EINVAL;
     }
     node_setup(n, cfg, ports, cb);
+    n->settle = true;
     XmsgLinkUp up = link_up_for(n);
     if (xmsg_link_lapb_init(&n->lapb_link, &n->lapb, &n->cfg.lapb, n->cfg.framing,
                             n->cfg.transport_adds_fcs, n->cfg.hdlc_accm, &n->ports.transport, &up,

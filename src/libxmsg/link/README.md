@@ -13,19 +13,22 @@ not care which kind of link it has.
 
 [Back to the repository README](../../../README.md)
 
-## Open defects of the Ethernet link
+## The Ethernet link against a real SINTRAN (2026-12-19)
 
-Measured 2026-12-19 with `extras/tests/integration/test_nd100x_eth.c` against a private copy of
-nd100x's BIGDISK0-K-100.IMG (SINTRAN K, COSMOS on the Ethernet II card, system 100) over RETH.
-The test is RED until both are fixed.
+Measured with `extras/tests/integration/test_nd100x_eth.c` against private copies of nd100x's
+BIGDISK0-K-100.IMG (SINTRAN K, COSMOS on the Ethernet II card, system 100) over RETH, every
+frame read in order, and compared with RetroIO's capture
+`2026-11-21-xmsg-restart-d102-over-ethernet-hub.pcap`.
 
-1. **Our connection request is refused.** We send 0F (sequence 0, destination id 0, trailing =
-   our system number); the machine answers each one with a disconnect request 60. Only when the
-   machine sends its own 0F, about 4 s later, does a connection form (we confirm it with 1F).
-   The link still reports UP after the first 60. Why the machine refuses our 0F is not known.
-2. **Our first datagram on the machine's connection is never acknowledged.** Before the
-   machine's own 0F we had sent one data frame (sequence 0, refused with 60). On the new
-   connection our reply went out with sequence 1; the machine never acknowledged it and repeated
-   its request 46 s later. That our numbering should start again at 0 on a connection the peer
-   opens is a GUESS, NOT VALIDATED.
-
+- **Our connection request is right; it is refused when it comes too early.** The machine
+  answers a 0F that arrives after its console line "ENNS0-COSMOS Ethernet II Option" but before
+  "Network server ENNS0 started" with a disconnect request 60 (trailing 0001). The same frame
+  sent after "started" is confirmed with 1F. Two runs each way. After a refusal the link asks
+  once more, then waits; the machine opens a connection itself about 9.5 s after boot, and that
+  one works. The link reports UP only when a connection stands (our request confirmed, the
+  peer's request confirmed, or the peer sending data or acknowledgements), never after a 60.
+- **A new connection counts from 0 both ways** (capture frames 124 and 126; the machine's first
+  data frame on its own connection). Our frame numbered 1 there was never acknowledged.
+- **No settle time on Ethernet.** After confirming our request the machine sent its 1F again
+  every ~230 ms, ten times, then dropped the connection: it wants data at once (D102 sent its
+  first data frame 4 ms after the 1F in the capture). The node is ready as soon as the link is UP.

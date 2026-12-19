@@ -200,6 +200,10 @@ typedef struct XmsgLinkNdEth
     uint8_t peer_next_expected;
     uint8_t next_expected_from_peer;
     bool have_seen_peer_data;
+    /* A connection stands: our request was confirmed, we confirmed the peer's, or the peer sends
+     * data or acknowledgements. Cleared by a disconnect request, a new request of ours, stop and a
+     * lost carrier. Learning the peer's address is not enough: a 60 teaches it too. */
+    bool connected;
     bool have_peer_position;
     /* The one datagram sent before the peer's position was known (RetroIO _unpositioned). */
     bool have_unpositioned;

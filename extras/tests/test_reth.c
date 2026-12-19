@@ -266,6 +266,11 @@ static void node_start(End *e, XmsgReth *reth, uint16_t system, uint16_t link_id
     NdEthTransport t = xmsg_reth_transport(reth);
     e->reth = reth;
     xmsg_node_config_default(&cfg, system);
+    /* The HDLC settle time must not hold an Ethernet node back: a real machine that confirmed a
+     * connection drops it unless data follows at once (MEASURED 2026-12-19 on a private nd100x:
+     * ten 1F repeats ~230 ms apart, each restarting our 500 ms settle, then a 60; in RetroIO's
+     * 2026-11-21 capture D102's first data frame came 4 ms after D100's 1F). */
+    cfg.settle_ms = 3600000u;
     memset(&ports, 0, sizeof ports);
     memset(&cb, 0, sizeof cb);
     cb.ctx = e;
@@ -326,7 +331,13 @@ static void two_nodes_on_ethernet_over_reth(void)
     node_start(&s_b, &s_reth_b, 102, 0x2143, 0);
     CHECK_EQ(xmsg_node_link_start(&s_b.node, s_now), XMSG_OK);
     CHECK_EQ(xmsg_node_link_start(&s_a.node, s_now), XMSG_OK);
-    CHECK(pump_until(both_ready));
+    bool up = pump_until(both_ready);
+    CHECK(up);
+    if (!up)
+    {
+        close_pair(); /* nothing below can run without a link */
+        return;
+    }
     CHECK_EQ(s_a.eth.last_state, NDETH_STATE_UP);
     CHECK_EQ(s_b.eth.last_state, NDETH_STATE_UP);
 

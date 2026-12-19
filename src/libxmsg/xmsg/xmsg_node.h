@@ -242,6 +242,7 @@ struct XmsgNode
     bool link_up;
     bool ready;
     uint32_t quiet_since_ms; /**< last LAPB frame of any kind, for the settle timer */
+    bool settle;             /**< wait settle_ms after link-up: LAPB only (xmsg_node_init_ndeth) */
     bool quiet_valid;
 
     /* xmsg_node_resync(): our reachability request is out, waiting for the reply */
@@ -270,6 +271,9 @@ int xmsg_node_init(XmsgNode *n, const XmsgNodeConfig *cfg, const XmsgPorts *port
  *        HDLC. `ports.transport` is not used (it may be empty); frames leave through `transport`
  *        and come in through xmsg_node_feed_frame(), one whole Ethernet frame per call.
  *        cfg.lapb, cfg.framing, cfg.transport_adds_fcs and cfg.hdlc_accm do not apply.
+ *        There is no settle time (cfg.settle_ms is not used): the node is ready as soon as the
+ *        link is UP. The settle time is for LAPB start-up bursts; a machine that confirmed an
+ *        Ethernet connection drops it unless data follows at once (MEASURED 2026-12-19).
  *        The link_state callback then carries the link's NdEthState numbers in its LapbState
  *        argument. xmsg_node_link_start() opens a connection to `peer_system` (the reopen a
  *        restarted SINTRAN sends); with `peer_system` 0 the node waits for the peer to speak.

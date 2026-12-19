@@ -291,7 +291,7 @@ static void report_state(XmsgLinkNdEth *l, const char *reason)
     {
         s = NDETH_STATE_REOPENING;
     }
-    else if (l->has_learned_peer)
+    else if (l->has_learned_peer && l->connected)
     {
         s = NDETH_STATE_UP;
     }
@@ -379,6 +379,21 @@ static void forget_send_state(XmsgLinkNdEth *l)
     l->have_unpositioned = false;
 }
 
+/* A new connection counts from 0 both ways. MEASURED: in RetroIO's capture
+ * 2026-11-21-xmsg-restart-d102-over-ethernet-hub.pcap, after 0F/1F (frames 122-123) the first data
+ * frame each way carries sequence 0 (frames 124 and 126); on 2026-12-19 a private nd100x's first
+ * data frame on a connection it opened carried 0, and our frame numbered 1 there was never
+ * acknowledged. */
+static void count_from_zero(XmsgLinkNdEth *l)
+{
+    l->next_sequence = NDETH_INITIAL_SEQUENCE;
+    l->peer_next_expected = NDETH_INITIAL_SEQUENCE;
+    l->have_peer_position = false;
+    l->have_unpositioned = false;
+    l->have_seen_peer_data = false;
+    l->next_expected_from_peer = NDETH_INITIAL_SEQUENCE;
+}
+
 /* Take a new link id, forget the old connection, ask the peer for a new one. How a real machine
  * picks its new id is NOT known (D102 went from 0x036B to 0x0387); the next one up is used, never
  * 0, which means "no link yet". */
@@ -391,12 +406,8 @@ static void open_new_connection(XmsgLinkNdEth *l)
         l->local_link_id = 1u;
     }
     l->peer_link_id = 0;
-    l->next_sequence = NDETH_INITIAL_SEQUENCE;
-    l->peer_next_expected = NDETH_INITIAL_SEQUENCE;
-    l->have_peer_position = false;
-    l->have_unpositioned = false;
-    l->have_seen_peer_data = false;
-    l->next_expected_from_peer = NDETH_INITIAL_SEQUENCE;
+    count_from_zero(l);
+    l->connected = false;
     l->reopen = REOPEN_WAIT_CONNECTION_CONFIRM;
 
     /* The connection request: no destination id yet, ours second, our own system number in the
@@ -490,6 +501,7 @@ static void handle_disconnect_request(XmsgLinkNdEth *l, const NdEthHeader *h)
         l->reopen = REOPEN_NONE;
     }
     forget_send_state(l);
+    l->connected = false; /* the connection is gone, or was never made */
     XMSG_LOG(XMSG_LOG_NODE, XMSG_LOG_WARN, "eth link: disconnect request 0x%02X from the peer",
              (unsigned)h->kind);
     report_state(l, "disconnect request from the peer");
@@ -562,6 +574,13 @@ int xmsg_link_ndeth_rx(XmsgLinkNdEth *l, const uint8_t *frame, size_t len, uint3
      * as on every frame; the C# learns only from a non-zero second field, and so does this. */
     learn_peer(l, src, h.own_link_id, h.own_link_id != 0u);
 
+    /* Data and acknowledgements mean the peer holds a connection with us. */
+    if ((h.kind == NDETH_KIND_ACKNOWLEDGE || h.kind == NDETH_KIND_DATA) &&
+        l->reopen == REOPEN_NONE && !l->connected)
+    {
+        l->connected = true;
+        report_state(l, "the peer sends on a connection");
+    }
     if (h.kind == NDETH_KIND_ACKNOWLEDGE)
     {
         l->stats.acknowledgements_received++;
@@ -585,6 +604,7 @@ int xmsg_link_ndeth_rx(XmsgLinkNdEth *l, const uint8_t *frame, size_t len, uint3
         {
             /* The peer's new link id was learned above. */
             l->reopen = REOPEN_NONE;
+            l->connected = true;
             report_state(l, "connection confirmed");
             drain_waiting(l);
         }
@@ -596,15 +616,17 @@ int xmsg_link_ndeth_rx(XmsgLinkNdEth *l, const uint8_t *frame, size_t len, uint3
         l->stats.connection_requests_received++;
         send_connection_confirm(l, &h);
         /* A connection request ends the old connection just as a disconnect does (MEASURED live
-         * 2026-08-27: a frame left outstanding on the old link kept us silent for 58 minutes). */
-        forget_send_state(l);
+         * 2026-08-27: a frame left outstanding on the old link kept us silent for 58 minutes),
+         * and the new one counts from 0 (count_from_zero). */
+        count_from_zero(l);
+        l->connected = true;
         /* The peer's request, once confirmed, IS the connection, so a reopen of ours still
          * waiting is over (MEASURED 2026-12-09: our unanswered request held every answer back). */
         if (l->reopen == REOPEN_WAIT_CONNECTION_CONFIRM)
         {
             l->reopen = REOPEN_NONE;
-            report_state(l, "the peer's connection request confirmed");
         }
+        report_state(l, "the peer's connection request confirmed");
         drain_waiting(l);
         return XMSG_OK;
     }
@@ -656,6 +678,7 @@ static int link_stop(void *self, uint32_t now_ms)
                      l->peer_link_id, NDETH_REOPEN_DISCONNECT_TRAILING);
     }
     l->has_learned_peer = false;
+    l->connected = false;
     l->reopen = REOPEN_NONE;
     forget_send_state(l);
     report_state(l, "stopped");
@@ -667,6 +690,7 @@ static void link_carrier_lost(void *self)
     XmsgLinkNdEth *l = (XmsgLinkNdEth *)self;
     l->has_learned_peer = false;
     l->peer_link_id = 0;
+    l->connected = false;
     l->reopen = REOPEN_NONE;
     l->queue_count = 0;
     l->reserved = false;

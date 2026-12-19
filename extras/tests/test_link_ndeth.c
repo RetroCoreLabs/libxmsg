@@ -568,6 +568,74 @@ static void the_peers_request_opens_the_connection_during_our_reopen(void)
     CHECK_EQ(sent_header(-1).dest_link_id, 0x016C);
 }
 
+/* MEASURED 2026-12-19 on a private nd100x (SINTRAN K, COSMOS on Ethernet, system 100): each of
+ * our connection requests was answered with a disconnect request 60 (second id 0x01D4, trailing
+ * 1). No connection exists then, so the link must not say UP: REOPENING while it asks again,
+ * NO_PEER once it has given up. It said UP after the first 60. */
+static void a_refused_connection_request_is_not_up(void)
+{
+    uint8_t f[64];
+    size_t n;
+    uint16_t id;
+    make_link(102, 0x2143, 100);
+    CHECK_EQ(s_ops.ops->start(s_ops.self, 0), XMSG_OK);
+    id = sent_header(-1).own_link_id;
+    n = peer_frame(100, 102, NDETH_KIND_DISCONNECT_REQUEST_60, 0x00, id, 0x01D4, 0x0001, NULL, 0, f,
+                   sizeof f);
+    CHECK_EQ(xmsg_link_ndeth_rx(&s_link, f, n, 0), XMSG_OK);
+    CHECK_EQ(sent_header(-1).kind, NDETH_KIND_CONNECTION_REQUEST);
+    CHECK_EQ(s_ops.ops->state(s_ops.self), NDETH_STATE_REOPENING);
+    id = sent_header(-1).own_link_id;
+    n = peer_frame(100, 102, NDETH_KIND_DISCONNECT_REQUEST_60, 0x00, id, 0x01D5, 0x0001, NULL, 0, f,
+                   sizeof f);
+    CHECK_EQ(xmsg_link_ndeth_rx(&s_link, f, n, 0), XMSG_OK);
+    CHECK_EQ(s_ops.ops->state(s_ops.self), NDETH_STATE_NO_PEER);
+    CHECK(s_sink.last_state != NDETH_STATE_UP);
+    /* A 60 on a connection that stood ends it: not UP either. */
+    make_link(102, 0x036B, 0);
+    learn_from_ack(0x036B, 0x016B, 0x00);
+    CHECK_EQ(s_ops.ops->state(s_ops.self), NDETH_STATE_UP);
+    n = peer_frame(100, 102, NDETH_KIND_DISCONNECT_REQUEST_60, 0x03, 0x036B, 0x016B, 0x0001, NULL,
+                   0, f, sizeof f);
+    CHECK_EQ(xmsg_link_ndeth_rx(&s_link, f, n, 0), XMSG_OK);
+    CHECK_EQ(s_ops.ops->state(s_ops.self), NDETH_STATE_NO_PEER);
+    /* The peer's own request, confirmed, is a connection: UP. */
+    n = peer_frame(100, 102, NDETH_KIND_CONNECTION_REQUEST, 0x00, 0x0000, 0x0212, 100, NULL, 0, f,
+                   sizeof f);
+    CHECK_EQ(xmsg_link_ndeth_rx(&s_link, f, n, 0), XMSG_OK);
+    CHECK_EQ(s_ops.ops->state(s_ops.self), NDETH_STATE_UP);
+}
+
+/* A new connection counts from 0 on both sides: MEASURED in the 2026-11-21 capture (RetroIO
+ * DOC/captures/2026-11-21-xmsg-restart-d102-over-ethernet-hub.pcap, frames 122-126: after
+ * 0F/1F the first data frames each way carry sequence 0), and on 2026-12-19 the private nd100x's
+ * first data frame on the connection it opened carried 0. Our first frame on that connection
+ * went out with 1, because one frame had been spent before, and was never acknowledged. */
+static void the_peers_request_starts_our_count_at_zero(void)
+{
+    uint8_t f[64];
+    size_t n;
+    make_link(102, 0x2145, 0);
+    learn_from_ack(0x2145, 0x0211, 0x00);
+    CHECK_EQ(xmsg_link_ndeth_send(&s_link, DG, sizeof DG), XMSG_OK);
+    CHECK_EQ(sent_header(-1).sequence, 0);
+    n = peer_frame(100, 102, NDETH_KIND_CONNECTION_REQUEST, 0x00, 0x0000, 0x0212, 100, NULL, 0, f,
+                   sizeof f);
+    CHECK_EQ(xmsg_link_ndeth_rx(&s_link, f, n, 0), XMSG_OK);
+    CHECK_EQ(sent_header(-1).kind, NDETH_KIND_CONNECTION_CONFIRM);
+    /* The peer's first data frame, sequence 0, is new, not a repeat. */
+    n = peer_frame(100, 102, NDETH_KIND_DATA, 0x00, 0x2145, 0x0212, sizeof DG, DG, sizeof DG, f,
+                   sizeof f);
+    CHECK_EQ(xmsg_link_ndeth_rx(&s_link, f, n, 0), XMSG_OK);
+    CHECK_EQ(s_link.stats.duplicate_data_frames_received, 0);
+    CHECK_EQ(sent_header(-1).kind, NDETH_KIND_ACKNOWLEDGE);
+    CHECK_EQ(sent_header(-1).sequence, 0x01);
+    CHECK_EQ(xmsg_link_ndeth_send(&s_link, DG, sizeof DG), XMSG_OK);
+    CHECK_EQ(sent_header(-1).kind, NDETH_KIND_DATA);
+    CHECK_EQ(sent_header(-1).sequence, 0);
+    CHECK_EQ(sent_header(-1).dest_link_id, 0x0212);
+}
+
 /* The link table: reserve / commit go out as a data frame; bytes are refused. */
 static void the_link_table_carries_a_datagram(void)
 {
@@ -606,6 +674,8 @@ int main(void)
     disconnect_request_60_is_confirmed_with_7f();
     a_refused_connection_request_is_tried_once_more();
     the_peers_request_opens_the_connection_during_our_reopen();
+    a_refused_connection_request_is_not_up();
+    the_peers_request_starts_our_count_at_zero();
     the_link_table_carries_a_datagram();
     TEST_DONE();
 }
