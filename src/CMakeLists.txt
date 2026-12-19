@@ -87,6 +87,7 @@ set(XMSG_SOURCES
     libxmsg/log/xmsg_log.c
     libxmsg/lapb/lapb.c
     libxmsg/link/xmsg_link_lapb.c
+    libxmsg/link/xmsg_link_ndeth.c
     libxmsg/sintran/sintran_hdr.c
     libxmsg/xmsg/xmsg_subhdr.c
     libxmsg/xmsg/xmsg_dg.c

@@ -9,8 +9,8 @@
  * Below it is a LINK: something that carries one information field (the SINTRAN header onward)
  * to the peer, in order and once, and hands the peer's information fields up the same way. On an
  * HDLC line that is LAPB with its byte framer (xmsg_link_lapb.h). On Ethernet it will be the ND
- * link layer that SINTRAN and COSMOS use there (not written yet; design: nd-lang
- * docs/xmsg-link-interface-2026-12-19.md, the C# original RetroIO NdLinkLayer.cs). The node
+ * link layer that SINTRAN and COSMOS use there (xmsg_link_ndeth.h, a port of RetroIO
+ * NdLinkLayer.cs; design: nd-lang docs/xmsg-link-interface-2026-12-19.md). The node
  * talks to the link only through the table below, so it does not care which link it has, and a
  * frame tap for capture files can later sit in the link without the node knowing.
  *
