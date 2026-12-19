@@ -1,0 +1,14 @@
+# Link
+
+The link under an XMSG node: what carries one information field to the machine at the other
+end, in order and once. The node talks to it only through the table in `xmsg_link.h`, so it does
+not care which kind of link it has.
+
+| File | What it does |
+|---|---|
+| [`xmsg_link.h`](xmsg_link.h) | The interface: the functions a link offers the node, and the calls it makes back. |
+| [`xmsg_link_lapb.h`](xmsg_link_lapb.h), [`xmsg_link_lapb.c`](xmsg_link_lapb.c) | The link over an HDLC line: LAPB and the byte framer (or whole frames for line hardware). Moved out of the node unchanged on 2026-12-19. |
+
+An Ethernet link (the ND link layer SINTRAN and COSMOS use on Ethernet) is planned, not written.
+
+[Back to the repository README](../../../README.md)

@@ -1,5 +1,6 @@
 /*
- * xmsg_node.c - the node: framer, link, datagram numbers, acknowledgements, sessions, pump.
+ * xmsg_node.c - the node: datagram numbers, acknowledgements, sessions, pump, over a link
+ * (link/xmsg_link.h; the LAPB link and its framer were in this file until 2026-12-19).
  *
  * SPDX-License-Identifier: MIT
  * Copyright (c) 2026 Ronny Hansen
@@ -42,15 +43,18 @@ void xmsg_node_config_default(XmsgNodeConfig *cfg, uint16_t own_node)
     /* system_name stays "": the own-name row is then "D" + own_system (name_auto_rows). */
 }
 
-static void notify_link(XmsgNode *n, LapbState state, const char *reason)
+/* The application's link_state callback still names LapbState (its signature is public and every
+ * user reads LAPB states from it); the one link there is today, the LAPB link, reports LapbState
+ * numbers through XmsgLinkUp.state, so the number is passed on as it came. */
+static void notify_link(XmsgNode *n, int state, const char *reason)
 {
     if (n->cb.link_state != NULL)
     {
-        n->cb.link_state(n->cb.ctx, state, n->link_up, n->ready, reason);
+        n->cb.link_state(n->cb.ctx, (LapbState)state, n->link_up, n->ready, reason);
     }
 }
 
-static void on_lapb_state(void *ctx, LapbState state, bool up, const char *reason)
+static void on_link_state(void *ctx, int state, bool up, const char *reason)
 {
     XmsgNode *n = (XmsgNode *)ctx;
     bool was_up = n->link_up;
@@ -71,12 +75,28 @@ static void on_lapb_state(void *ctx, LapbState state, bool up, const char *reaso
         /* The settle clock starts now; data waits until the link has been quiet. */
         n->quiet_valid = false;
     }
-    XMSG_LOG(XMSG_LOG_NODE, XMSG_LOG_INFO, "link %s up=%d: %s", lapb_state_name(state), up ? 1 : 0,
-             reason);
+    XMSG_LOG(XMSG_LOG_NODE, XMSG_LOG_INFO, "link %s up=%d: %s", n->link.ops->state_name(state),
+             up ? 1 : 0, reason);
     notify_link(n, state, reason);
 }
 
-static void on_lapb_info(void *ctx, const uint8_t *info, size_t len);
+static void on_link_info(void *ctx, const uint8_t *info, size_t len);
+
+/* Every received link frame restarts the settle clock (while not yet ready); it comes before the
+ * link takes the frame in, so the info and state calls see the time of this feed. */
+static void on_link_frame_seen(void *ctx, uint32_t now_ms)
+{
+    XmsgNode *n = (XmsgNode *)ctx;
+    n->rx_now_ms = now_ms;
+    n->quiet_since_ms = now_ms;
+    n->quiet_valid = true;
+}
+
+/* A received frame has been taken in: send what it made due. */
+static void on_link_frame_done(void *ctx, uint32_t now_ms)
+{
+    node_pump((XmsgNode *)ctx, now_ms);
+}
 
 int xmsg_node_init(XmsgNode *n, const XmsgNodeConfig *cfg, const XmsgPorts *ports,
                    const XmsgNodeCallbacks *cb)
@@ -99,12 +119,15 @@ int xmsg_node_init(XmsgNode *n, const XmsgNodeConfig *cfg, const XmsgPorts *port
     }
     xmsg_log_set_sink(&n->ports.log);
 
-    if (byte_frame_rx_init(&n->rx, n->rx_buf, sizeof n->rx_buf, true) != 0)
-    {
-        return XMSG_EINVAL;
-    }
-    byte_frame_tx_init(&n->tx, n->cfg.hdlc_accm, true);
-    if (lapb_init(&n->lapb, &n->cfg.lapb, n, on_lapb_info, on_lapb_state) != XMSG_OK)
+    XmsgLinkUp up;
+    up.ctx = n;
+    up.frame_seen = on_link_frame_seen;
+    up.info = on_link_info;
+    up.state = on_link_state;
+    up.frame_done = on_link_frame_done;
+    if (xmsg_link_lapb_init(&n->lapb_link, &n->lapb, &n->cfg.lapb, n->cfg.framing,
+                            n->cfg.transport_adds_fcs, n->cfg.hdlc_accm, &n->ports.transport, &up,
+                            &n->link) != XMSG_OK)
     {
         return XMSG_EINVAL;
     }
@@ -122,26 +145,21 @@ int xmsg_node_init(XmsgNode *n, const XmsgNodeConfig *cfg, const XmsgPorts *port
 
 int xmsg_node_link_start(XmsgNode *n, uint32_t now_ms)
 {
-    int rc = lapb_connect(&n->lapb, now_ms);
+    int rc = n->link.ops->start(n->link.self, now_ms);
     node_pump(n, now_ms);
     return rc;
 }
 
 int xmsg_node_link_stop(XmsgNode *n, uint32_t now_ms)
 {
-    int rc = lapb_disconnect(&n->lapb, now_ms);
+    int rc = n->link.ops->stop(n->link.self, now_ms);
     node_pump(n, now_ms);
     return rc;
 }
 
 void xmsg_node_transport_lost(XmsgNode *n)
 {
-    lapb_force_down(&n->lapb);
-    byte_frame_rx_reset(&n->rx);
-    byte_frame_tx_init(&n->tx, n->cfg.hdlc_accm, true);
-    n->tx_len = 0;
-    n->tx_sent = 0;
-    n->tx_frame_open = false;
+    n->link.ops->carrier_lost(n->link.self);
     n->pending_count = 0;
     n->stage_open = false;
     xmsg_reasm_init(&n->reasm);
@@ -426,7 +444,7 @@ static void forget_route_answers(XmsgNode *n, uint16_t peer_node)
 static void route_auto_entries(XmsgNode *n)
 {
     XroutRouteEntry e;
-    int32_t peer = lapb_peer_node(&n->lapb);
+    int32_t peer = n->link.ops->peer_node(n->link.self);
     if (!xrout_route_has(&n->routes, n->cfg.own_system))
     {
         /* Every captured reply about the answering machine itself: 04, own number, 0. */
@@ -705,7 +723,7 @@ static bool send_route_reply(XmsgNode *n, uint32_t now_ms)
 
     /* Reserve the slot BEFORE spending a number: a number spent on nothing is a gap the peer
      * would wait for (the same rule as xmsg_node_send_commit). */
-    if (lapb_tx_reserve(&n->lapb, &info, &cap) != XMSG_OK)
+    if (n->link.ops->reserve(n->link.self, &info, &cap) != XMSG_OK)
     {
         return false;
     }
@@ -715,15 +733,15 @@ static bool send_route_reply(XmsgNode *n, uint32_t now_ms)
     }
     else if (xmsg_flags1_allocate(&n->flags1, p->peer_node, &flags1) != XMSG_OK)
     {
-        lapb_tx_cancel(&n->lapb);
+        n->link.ops->cancel(n->link.self);
         return false;
     }
     written =
         xmsg_dg_write_data(info, cap, (uint8_t)SINTRAN_SUBTYPE_DATA, p->peer_node, n->cfg.own_node,
                            flags1, XROUT_ROUTE_XMCSM, &sub, p->body, p->body_len);
-    if (written == 0 || lapb_tx_commit(&n->lapb, written, now_ms) != XMSG_OK)
+    if (written == 0 || n->link.ops->commit(n->link.self, written, now_ms) != XMSG_OK)
     {
-        lapb_tx_cancel(&n->lapb);
+        n->link.ops->cancel(n->link.self);
         XMSG_LOG(XMSG_LOG_NODE, XMSG_LOG_ERROR,
                  "XROUT reply F1=0x%04X could not be built: the number is lost", flags1);
         return false;
@@ -943,7 +961,7 @@ static void handle_datagram(XmsgNode *n, const XmsgDatagram *in, uint32_t now_ms
     }
 }
 
-static void on_lapb_info(void *ctx, const uint8_t *info, size_t len)
+static void on_link_info(void *ctx, const uint8_t *info, size_t len)
 {
     XmsgNode *n = (XmsgNode *)ctx;
     XmsgDatagram dg;
@@ -963,38 +981,15 @@ static void on_lapb_info(void *ctx, const uint8_t *info, size_t len)
     handle_datagram(n, &dg, n->rx_now_ms);
 }
 
-/* Every received LAPB frame restarts the settle clock (while not yet ready) and goes to LAPB. */
-static void node_rx_frame(XmsgNode *n, const uint8_t *frame, size_t len, uint32_t now_ms)
-{
-    n->rx_now_ms = now_ms;
-    n->quiet_since_ms = now_ms;
-    n->quiet_valid = true;
-    (void)lapb_rx_frame(&n->lapb, frame, len, now_ms);
-}
-
+/* Received bytes and frames go to the link (link/xmsg_link_lapb.c since 2026-12-19). For each
+ * frame the link calls on_link_frame_seen (settle clock), takes the frame in, then calls
+ * on_link_frame_done (the pump), as this file did itself before. */
 int xmsg_node_feed(XmsgNode *n, const uint8_t *bytes, size_t len, uint32_t now_ms)
 {
-    size_t off = 0;
-    if (n->cfg.framing != XMSG_FRAMING_ASYNC)
+    int rc = n->link.ops->rx_bytes(n->link.self, bytes, len, now_ms);
+    if (rc != XMSG_OK)
     {
-        return XMSG_ESTATE;
-    }
-    while (off < len)
-    {
-        size_t used = 0;
-        byte_frame_rx_status st = byte_frame_rx_feed(&n->rx, bytes + off, len - off, &used);
-        off += used;
-        if (st == BYTE_FRAME_RX_FRAME)
-        {
-            size_t fl;
-            const uint8_t *f = byte_frame_rx_frame(&n->rx, &fl);
-            node_rx_frame(n, f, fl, now_ms);
-            node_pump(n, now_ms);
-        }
-        else if (st != BYTE_FRAME_RX_NEED_MORE)
-        {
-            XMSG_LOG(XMSG_LOG_HDLC, XMSG_LOG_DEBUG, "framing status %d", (int)st);
-        }
+        return rc;
     }
     node_pump(n, now_ms);
     return XMSG_OK;
@@ -1002,20 +997,11 @@ int xmsg_node_feed(XmsgNode *n, const uint8_t *bytes, size_t len, uint32_t now_m
 
 int xmsg_node_feed_frame(XmsgNode *n, const uint8_t *frame, size_t len, uint32_t now_ms)
 {
-    if (n->cfg.framing != XMSG_FRAMING_RAW)
+    int rc = n->link.ops->rx_frame(n->link.self, frame, len, now_ms);
+    if (rc != XMSG_OK)
     {
-        return XMSG_ESTATE;
+        return rc;
     }
-    if (!n->cfg.transport_adds_fcs)
-    {
-        if (!hdlc_fcs_is_good(frame, len))
-        {
-            n->rx.stats.fcs_errors++;
-            return XMSG_EPROTO;
-        }
-        len -= HDLC_FCS_SIZE;
-    }
-    node_rx_frame(n, frame, len, now_ms);
     node_pump(n, now_ms);
     return XMSG_OK;
 }
@@ -1030,7 +1016,7 @@ int xmsg_node_send_begin(XmsgNode *n, uint8_t **body, size_t *cap)
     {
         return XMSG_ESTATE;
     }
-    if (n->stage_open || lapb_tx_free_slots(&n->lapb) < 1)
+    if (n->stage_open || n->link.ops->free_slots(n->link.self) < 1)
     {
         return XMSG_EAGAIN;
     }
@@ -1065,7 +1051,7 @@ static int commit_at(XmsgNode *n, uint16_t peer_node, const XmsgSubhdr *sub_in, 
 
     if (body_len <= XMSG_DG_FIRST_FRAG_BODY)
     {
-        rc = lapb_tx_reserve(&n->lapb, &info, &cap);
+        rc = n->link.ops->reserve(n->link.self, &info, &cap);
         if (rc != XMSG_OK)
         {
             return rc;
@@ -1074,10 +1060,10 @@ static int commit_at(XmsgNode *n, uint16_t peer_node, const XmsgSubhdr *sub_in, 
                                      n->cfg.own_node, flags1, sub.xmcsm, &sub, n->stage, body_len);
         if (written == 0)
         {
-            lapb_tx_cancel(&n->lapb);
+            n->link.ops->cancel(n->link.self);
             return XMSG_EINVAL;
         }
-        rc = lapb_tx_commit(&n->lapb, written, now_ms);
+        rc = n->link.ops->commit(n->link.self, written, now_ms);
         if (rc != XMSG_OK)
         {
             return rc;
@@ -1087,11 +1073,11 @@ static int commit_at(XmsgNode *n, uint16_t peer_node, const XmsgSubhdr *sub_in, 
     }
 
     /* Two fragments need two slots; take none unless both are free. */
-    if (lapb_tx_free_slots(&n->lapb) < 2)
+    if (n->link.ops->free_slots(n->link.self) < 2)
     {
         return XMSG_EAGAIN;
     }
-    rc = lapb_tx_reserve(&n->lapb, &info, &cap);
+    rc = n->link.ops->reserve(n->link.self, &info, &cap);
     if (rc != XMSG_OK)
     {
         return rc;
@@ -1103,15 +1089,15 @@ static int commit_at(XmsgNode *n, uint16_t peer_node, const XmsgSubhdr *sub_in, 
                                  XMSG_DG_FIRST_FRAG_BODY);
     if (written == 0)
     {
-        lapb_tx_cancel(&n->lapb);
+        n->link.ops->cancel(n->link.self);
         return XMSG_EINVAL;
     }
-    rc = lapb_tx_commit(&n->lapb, written, now_ms);
+    rc = n->link.ops->commit(n->link.self, written, now_ms);
     if (rc != XMSG_OK)
     {
         return rc;
     }
-    rc = lapb_tx_reserve(&n->lapb, &info, &cap);
+    rc = n->link.ops->reserve(n->link.self, &info, &cap);
     if (rc != XMSG_OK)
     {
         return rc; /* cannot happen: two slots were free a moment ago */
@@ -1121,10 +1107,10 @@ static int commit_at(XmsgNode *n, uint16_t peer_node, const XmsgSubhdr *sub_in, 
         n->stage + XMSG_DG_FIRST_FRAG_BODY, body_len - XMSG_DG_FIRST_FRAG_BODY);
     if (written == 0)
     {
-        lapb_tx_cancel(&n->lapb);
+        n->link.ops->cancel(n->link.self);
         return XMSG_EINVAL;
     }
-    rc = lapb_tx_commit(&n->lapb, written, now_ms);
+    rc = n->link.ops->commit(n->link.self, written, now_ms);
     if (rc != XMSG_OK)
     {
         return rc;
@@ -1149,7 +1135,7 @@ static int send_commit(XmsgNode *n, uint16_t peer_node, const XmsgSubhdr *sub, s
     }
     /* Make sure the slots exist BEFORE spending a number: a number spent on nothing is a gap
      * the peer would wait for. */
-    if (lapb_tx_free_slots(&n->lapb) < ((body_len > XMSG_DG_FIRST_FRAG_BODY) ? 2 : 1))
+    if (n->link.ops->free_slots(n->link.self) < ((body_len > XMSG_DG_FIRST_FRAG_BODY) ? 2 : 1))
     {
         return XMSG_EAGAIN;
     }
@@ -1274,20 +1260,20 @@ int xmsg_node_resync(XmsgNode *n, uint16_t peer_node, uint32_t now_ms)
 static void fill_window(XmsgNode *n, uint32_t now_ms)
 {
     /* Short frames (ACKs, reachability) first: the peer is waiting for them. */
-    while (n->pending_count > 0 && lapb_tx_free_slots(&n->lapb) > 0)
+    while (n->pending_count > 0 && n->link.ops->free_slots(n->link.self) > 0)
     {
         XmsgPendingShort *p = &n->pending_short[n->pending_head];
         uint8_t *info;
         size_t cap;
-        if (lapb_tx_reserve(&n->lapb, &info, &cap) != XMSG_OK)
+        if (n->link.ops->reserve(n->link.self, &info, &cap) != XMSG_OK)
         {
             break;
         }
         (void)xmsg_dg_write_short(info, p->subtype, p->dst_node, n->cfg.own_node, p->flags1,
                                   p->flags2);
-        if (lapb_tx_commit(&n->lapb, SINTRAN_HDR_SIZE, now_ms) != XMSG_OK)
+        if (n->link.ops->commit(n->link.self, SINTRAN_HDR_SIZE, now_ms) != XMSG_OK)
         {
-            lapb_tx_cancel(&n->lapb);
+            n->link.ops->cancel(n->link.self);
             break;
         }
         n->pending_head = (uint8_t)((n->pending_head + 1) % XMSG_NODE_PENDING_SHORT);
@@ -1297,7 +1283,7 @@ static void fill_window(XmsgNode *n, uint32_t now_ms)
     /* Then routing replies: the host's operator command is waiting on them. They are written
      * straight into the window, not through the staging buffer, so an open send does not block
      * them. */
-    while (n->ready && n->pending_route_count > 0 && lapb_tx_free_slots(&n->lapb) > 0)
+    while (n->ready && n->pending_route_count > 0 && n->link.ops->free_slots(n->link.self) > 0)
     {
         if (!send_route_reply(n, now_ms))
         {
@@ -1311,10 +1297,10 @@ static void fill_window(XmsgNode *n, uint32_t now_ms)
         return;
     }
     int progress = 1;
-    while (progress && lapb_tx_free_slots(&n->lapb) > 0)
+    while (progress && n->link.ops->free_slots(n->link.self) > 0)
     {
         progress = 0;
-        for (int k = 0; k < XMSG_MAX_SESSIONS && lapb_tx_free_slots(&n->lapb) > 0; k++)
+        for (int k = 0; k < XMSG_MAX_SESSIONS && n->link.ops->free_slots(n->link.self) > 0; k++)
         {
             int i = (n->next_session_poll + k) % XMSG_MAX_SESSIONS;
             XmsgSession *s = n->sessions[i];
@@ -1335,69 +1321,13 @@ static void fill_window(XmsgNode *n, uint32_t now_ms)
     }
 }
 
-/* Push encoded bytes to the transport; keep what it did not take. */
+/* The link hands its waiting frames to the transport as far as it takes them; a transport that
+ * reports itself gone means the carrier is lost. */
 static void drain_transport(XmsgNode *n, uint32_t now_ms)
 {
-    (void)now_ms;
-    for (;;)
+    if (n->link.ops->push(n->link.self, now_ms) < 0)
     {
-        if (n->tx_sent < n->tx_len)
-        {
-            int w = n->ports.transport.write(n->ports.transport.ctx, n->tx_scratch + n->tx_sent,
-                                             n->tx_len - n->tx_sent);
-            if (w < 0)
-            {
-                XMSG_LOG(XMSG_LOG_NODE, XMSG_LOG_ERROR, "transport write failed (%d); link lost",
-                         w);
-                xmsg_node_transport_lost(n);
-                return;
-            }
-            n->tx_sent += (size_t)w;
-            if (n->tx_sent < n->tx_len)
-            {
-                return; /* the transport is full; tick retries */
-            }
-        }
-        /* Scratch is empty: more of the current frame, or the next frame. */
-        n->tx_len = 0;
-        n->tx_sent = 0;
-        if (n->cfg.framing == XMSG_FRAMING_ASYNC)
-        {
-            if (!n->tx_frame_open)
-            {
-                int fl = lapb_pull_tx(&n->lapb, n->tx_frame, sizeof n->tx_frame);
-                if (fl <= 0)
-                {
-                    return;
-                }
-                byte_frame_tx_begin(&n->tx, n->tx_frame, (size_t)fl);
-                n->tx_frame_open = true;
-            }
-            n->tx_len = byte_frame_tx_produce(&n->tx, n->tx_scratch, sizeof n->tx_scratch);
-            if (byte_frame_tx_done(&n->tx))
-            {
-                n->tx_frame_open = false;
-            }
-            if (n->tx_len == 0)
-            {
-                return;
-            }
-        }
-        else
-        {
-            int fl = lapb_pull_tx(&n->lapb, n->tx_frame, sizeof n->tx_frame);
-            if (fl <= 0)
-            {
-                return;
-            }
-            memcpy(n->tx_scratch, n->tx_frame, (size_t)fl);
-            n->tx_len = (size_t)fl;
-            if (!n->cfg.transport_adds_fcs)
-            {
-                hdlc_fcs_append(n->tx_scratch + fl, hdlc_fcs_compute(n->tx_scratch, (size_t)fl));
-                n->tx_len += HDLC_FCS_SIZE;
-            }
-        }
+        xmsg_node_transport_lost(n);
     }
 }
 
@@ -1420,7 +1350,7 @@ static void node_pump(XmsgNode *n, uint32_t now_ms)
 
 int xmsg_node_tick(XmsgNode *n, uint32_t now_ms)
 {
-    lapb_tick(&n->lapb, now_ms);
+    (void)n->link.ops->tick(n->link.self, now_ms);
 
     /* Settle: the link is up and nothing has arrived for settle_ms. */
     if (n->link_up && !n->ready)
@@ -1435,7 +1365,7 @@ int xmsg_node_tick(XmsgNode *n, uint32_t now_ms)
             n->ready = true;
             XMSG_LOG(XMSG_LOG_NODE, XMSG_LOG_INFO, "link settled after %u ms quiet: ready",
                      (unsigned)n->cfg.settle_ms);
-            notify_link(n, lapb_state(&n->lapb), "settled");
+            notify_link(n, n->link.ops->state(n->link.self), "settled");
         }
     }
 

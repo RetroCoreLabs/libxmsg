@@ -4,7 +4,8 @@
  * SPDX-License-Identifier: MIT
  * Copyright (c) 2026 Ronny Hansen
  *
- * The node owns the whole stack below the protocols: the byte framer (optional), the LAPB link,
+ * The node owns the whole stack below the protocols: the link (link/xmsg_link.h - today the LAPB
+ * link with its byte framer, link/xmsg_link_lapb.h),
  * the datagram numbers per peer, fragment reassembly, port words, the acknowledgement duty and
  * the transmit pump. Applications call three things: feed received bytes, tick with the time,
  * and attach sessions. Everything else happens in callbacks.
@@ -39,6 +40,8 @@
 
 #include "libhdlc/byte_frame.h"
 #include "libxmsg/lapb/lapb.h"
+#include "libxmsg/link/xmsg_link.h"
+#include "libxmsg/link/xmsg_link_lapb.h" /* XmsgFraming, the LAPB link */
 #include "libxmsg/xmsg/xmsg_dg.h"
 #include "libxmsg/xmsg/xmsg_flags1.h"
 #include "libxmsg/xmsg/xmsg_frag.h"
@@ -55,12 +58,8 @@ extern "C"
 {
 #endif
 
-/** How the transport carries frames. */
-typedef enum XmsgFraming
-{
-    XMSG_FRAMING_ASYNC = 0, /**< RFC 1662 byte stream: TCP bridge, USB serial gateway */
-    XMSG_FRAMING_RAW = 1    /**< whole frames: line hardware that frames and checks the FCS */
-} XmsgFraming;
+/* XmsgFraming, how the transport carries frames, is in link/xmsg_link_lapb.h since the LAPB link
+ * and its framer moved there (2026-12-19); it is included above, so it is still reached here. */
 
 /** Short frames (ACK, reachability reply) waiting for a window slot. */
 #define XMSG_NODE_PENDING_SHORT 32
@@ -200,18 +199,14 @@ struct XmsgNode
     XmsgPorts ports;
     XmsgNodeCallbacks cb;
 
-    /* framing */
-    byte_frame_rx rx;
-    byte_frame_tx tx;
-    uint8_t rx_buf[XMSG_LAPB_N1 + 4];
-    uint8_t tx_frame[XMSG_LAPB_N1 + 2];             /**< the frame being sent */
-    uint8_t tx_scratch[2 * (XMSG_LAPB_N1 + 4) + 2]; /**< its encoded bytes */
-    size_t tx_len;                                  /**< encoded bytes in tx_scratch */
-    size_t tx_sent;                                 /**< of which already accepted */
-    bool tx_frame_open;                             /**< a frame is being encoded/sent */
+    /* The link under the node (link/xmsg_link.h). The node calls only link.ops; today the one
+     * kind of link is LAPB over HDLC (lapb_link, with its byte framer). */
+    XmsgLink link;
+    XmsgLinkLapb lapb_link;
 
     /* link and datagram state */
-    LapbLink lapb;
+    LapbLink lapb; /**< the LAPB link that lapb_link runs; kept here because programs read its
+                    *   state and statistics (node.lapb.stats, lapb_peer_node(&node.lapb)) */
     XmsgFlags1Table flags1;
     XmsgPortwordAlloc portwords;
     XmsgReassembler reasm;
