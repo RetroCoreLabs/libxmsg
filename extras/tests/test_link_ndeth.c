@@ -655,6 +655,72 @@ static void the_link_table_carries_a_datagram(void)
     CHECK_EQ(s_ops.ops->push(s_ops.self, 0), 0);
 }
 
+/* MEASURED 2026-12-19, private hub, SINTRAN K (system 100) asking for a system that was not there
+ * yet (two boots; the second recorded in full, frames 1-66): every request goes out eleven times,
+ * the same link id each time, 141-362 ms apart; the bursts start 15, 30, 60, 120 and 240 s after
+ * each other, each with the link id one up. Here: eleven sends 200 ms apart (inside the measured
+ * spread; SINTRAN's own timer is NOT known) and a burst every 15 s, doubling to 240 s. A confirm
+ * ends it. Counts are taken from the sink's total, the frames from its last ones. */
+static unsigned requests_in_sink(uint16_t id)
+{
+    unsigned n = 0;
+    for (unsigned i = (s_sink.count > MAX_SENT) ? s_sink.count - MAX_SENT : 0u; i < s_sink.count;
+         i++)
+    {
+        NdEthHeader h = sent_header((int)i);
+        if (h.kind == NDETH_KIND_CONNECTION_REQUEST && h.own_link_id == id)
+        {
+            n++;
+        }
+    }
+    return n;
+}
+
+static void tick_to(uint32_t *t, uint32_t end)
+{
+    while (*t < end)
+    {
+        *t += 50u;
+        (void)s_ops.ops->tick(s_ops.self, *t);
+    }
+}
+
+static void our_request_is_repeated_like_sintrans(void)
+{
+    uint8_t f[64];
+    size_t n;
+    uint32_t t = 0;
+    uint16_t id;
+    unsigned before;
+    make_link(102, 0x2143, 100);
+    CHECK_EQ(s_ops.ops->start(s_ops.self, 0), XMSG_OK);
+    id = sent_header(-1).own_link_id;
+    CHECK_EQ(s_sink.count, 1u);
+    tick_to(&t, 1000u);
+    CHECK_EQ(s_sink.count, 6u); /* 0, 200, 400, 600, 800, 1000 ms */
+    tick_to(&t, 14900u);
+    CHECK_EQ(s_sink.count, 11u); /* the burst ends at eleven */
+    CHECK_EQ(requests_in_sink(id), 11u);
+    CHECK_EQ(s_ops.ops->state(s_ops.self), NDETH_STATE_REOPENING);
+    tick_to(&t, 15100u);
+    CHECK_EQ(s_sink.count, 12u); /* the next burst, the next link id */
+    CHECK_EQ(sent_header(-1).own_link_id, (uint16_t)(id + 1u));
+    CHECK_EQ(sent_header(-1).kind, NDETH_KIND_CONNECTION_REQUEST);
+    tick_to(&t, 44900u);
+    CHECK_EQ(s_sink.count, 22u);
+    tick_to(&t, 45100u); /* 30 s after the second burst */
+    CHECK_EQ(s_sink.count, 23u);
+    CHECK_EQ(sent_header(-1).own_link_id, (uint16_t)(id + 2u));
+    /* The peer confirms the request now out: no more requests. */
+    n = peer_frame(100, 102, NDETH_KIND_CONNECTION_CONFIRM, 0x00, (uint16_t)(id + 2u), 0x03EA, 100,
+                   NULL, 0, f, sizeof f);
+    CHECK_EQ(xmsg_link_ndeth_rx(&s_link, f, n, t), XMSG_OK);
+    CHECK_EQ(s_ops.ops->state(s_ops.self), NDETH_STATE_UP);
+    before = s_sink.count;
+    tick_to(&t, 400000u);
+    CHECK_EQ(s_sink.count, before);
+}
+
 int main(void)
 {
     mac_is_the_system_number_low_byte_first();
@@ -675,6 +741,7 @@ int main(void)
     a_refused_connection_request_is_tried_once_more();
     the_peers_request_opens_the_connection_during_our_reopen();
     a_refused_connection_request_is_not_up();
+    our_request_is_repeated_like_sintrans();
     the_peers_request_starts_our_count_at_zero();
     the_link_table_carries_a_datagram();
     TEST_DONE();

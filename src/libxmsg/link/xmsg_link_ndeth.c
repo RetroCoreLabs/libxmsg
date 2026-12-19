@@ -398,12 +398,31 @@ static void count_from_zero(XmsgLinkNdEth *l)
     l->next_expected_from_peer = NDETH_INITIAL_SEQUENCE;
 }
 
-/* Take a new link id, forget the old connection, ask the peer for a new one. How a real machine
- * picks its new id is NOT known (D102 went from 0x036B to 0x0387); the next one up is used, never
- * 0, which means "no link yet". */
-static void open_new_connection(XmsgLinkNdEth *l)
+/* Our connection request as it stands (the link id it was opened with, our sequence). */
+static void send_connection_request(XmsgLinkNdEth *l)
 {
     NdEthHeader h;
+    /* The connection request: no destination id yet, ours second, our own system number in the
+     * trailing field, no payload (the shape of D100's requests; accepted by D100 2026-11-21; the
+     * same shape as a SINTRAN K's own, 14 bytes declared, private hub 2026-12-19). */
+    h.kind = NDETH_KIND_CONNECTION_REQUEST;
+    h.sequence = l->next_sequence;
+    h.dest_link_id = 0;
+    h.own_link_id = l->local_link_id;
+    h.trailing = l->local_system;
+    send_frame(l, l->peer_mac, &h, NULL, 0);
+    l->stats.connection_requests_sent++;
+    l->req_sent++;
+    l->req_last_ms = l->tap_now_ms;
+}
+
+/* Take a new link id, forget the old connection, ask the peer for a new one. A SINTRAN K takes the
+ * next id up for each new burst of requests and again for the confirm of a peer's request (03E4 ..
+ * 03E9, then 03EA; MEASURED 2026-12-19); its first id differs from boot to boot (04C0, 04C6, 04BF,
+ * 03E4 in four boots of one image) and where it comes from is NOT known. Never 0, which means "no
+ * link yet". The request is repeated by link_tick. */
+static void open_new_connection(XmsgLinkNdEth *l)
+{
     l->local_link_id = (uint16_t)(l->local_link_id + 1u);
     if (l->local_link_id == 0u)
     {
@@ -413,16 +432,13 @@ static void open_new_connection(XmsgLinkNdEth *l)
     count_from_zero(l);
     l->connected = false;
     l->reopen = REOPEN_WAIT_CONNECTION_CONFIRM;
-
-    /* The connection request: no destination id yet, ours second, our own system number in the
-     * trailing field, no payload (the shape of D100's requests; accepted by D100 2026-11-21). */
-    h.kind = NDETH_KIND_CONNECTION_REQUEST;
-    h.sequence = l->next_sequence;
-    h.dest_link_id = 0;
-    h.own_link_id = l->local_link_id;
-    h.trailing = l->local_system;
-    send_frame(l, l->peer_mac, &h, NULL, 0);
-    l->stats.connection_requests_sent++;
+    l->req_sent = 0;
+    l->req_burst_ms = l->tap_now_ms;
+    if (l->req_gap_ms == 0u)
+    {
+        l->req_gap_ms = NDETH_REQUEST_FIRST_GAP_MS;
+    }
+    send_connection_request(l);
 }
 
 void xmsg_link_ndeth_reopen(XmsgLinkNdEth *l, uint16_t peer_system)
@@ -807,11 +823,33 @@ static int link_rx_frame(void *self, const uint8_t *frame, size_t len, uint32_t 
     return r;
 }
 
+/* The only timer: our connection request while it waits for its confirm, repeated as a SINTRAN K
+ * repeats its own (open_new_connection). Data frames are not retransmitted (the C# has no
+ * retransmission; see the top of this file). */
 static int link_tick(void *self, uint32_t now_ms)
 {
-    (void)self;
-    (void)now_ms;
-    return XMSG_OK; /* no timers: the C# has no retransmission (see the top of this file) */
+    XmsgLinkNdEth *l = (XmsgLinkNdEth *)self;
+    l->tap_now_ms = now_ms;
+    if (l->reopen != REOPEN_WAIT_CONNECTION_CONFIRM)
+    {
+        l->req_gap_ms = 0;
+        return XMSG_OK;
+    }
+    if (l->req_sent < NDETH_REQUEST_SENDS)
+    {
+        if (now_ms - l->req_last_ms >= NDETH_REQUEST_INTERVAL_MS)
+        {
+            send_connection_request(l);
+        }
+    }
+    else if (now_ms - l->req_burst_ms >= l->req_gap_ms)
+    {
+        const uint32_t gap = l->req_gap_ms;
+        open_new_connection(l);
+        l->req_gap_ms =
+            (gap >= NDETH_REQUEST_LAST_GAP_MS / 2u) ? NDETH_REQUEST_LAST_GAP_MS : gap * 2u;
+    }
+    return XMSG_OK;
 }
 
 /* Frames go to the transport as they are made; push reports a transport that has gone. */

@@ -32,3 +32,21 @@ frame read in order, and compared with RetroIO's capture
 - **No settle time on Ethernet.** After confirming our request the machine sent its 1F again
   every ~230 ms, ten times, then dropped the connection: it wants data at once (D102 sent its
   first data frame 4 ms after the 1F in the capture). The node is ready as soon as the link is UP.
+
+## How a SINTRAN K opens a connection on Ethernet (2026-12-19)
+
+Measured on a private hub with a private SINTRAN K (system 100), in a capture with nobody typing
+START-LINK. The K asked for system 102, which was not on the hub yet:
+
+- each request is 14 bytes (LLC and the 11-byte link header, no data): destination link id 0,
+  its own link id, its own system number. Ours has the same shape;
+- each request goes out eleven times with the same link id, 141 to 362 ms apart;
+- the bursts start 15, 30, 60, 120 and 240 s after each other, each with its link id one up
+  (03E4 to 03E9); when our request came it confirmed with the next id again (03EA);
+- the first id differed in four boots of one image (04C0, 04C6, 04BF, 03E4). Where it comes from
+  is NOT known.
+
+The link now repeats its own request the same way (`link_tick`): eleven sends 200 ms apart, bursts
+15 s apart and doubling, each with the next link id. 200 ms lies inside the measured spread; the
+gap after 240 s was not measured and stays at 240 s (NOT VALIDATED). Test:
+`our_request_is_repeated_like_sintrans` in extras/tests/test_link_ndeth.c.

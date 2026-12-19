@@ -70,6 +70,14 @@ extern "C"
 #define NDETH_HDR_LEN        11u
 #define NDETH_HDR_SIGNATURE0 0x0Bu
 #define NDETH_HDR_SIGNATURE1 0x02u
+/* Our connection request, repeated as a SINTRAN K repeats its own (MEASURED 2026-12-19, private
+ * hub, two boots): eleven sends per burst (141-362 ms apart there; SINTRAN's timer is NOT known,
+ * 200 ms is inside that spread), bursts 15, 30, 60, 120, 240 s apart, each with the next link id.
+ * Past 240 s nothing was measured; the gap stays at 240 s (NOT VALIDATED). */
+#define NDETH_REQUEST_SENDS        11u
+#define NDETH_REQUEST_INTERVAL_MS  200u
+#define NDETH_REQUEST_FIRST_GAP_MS 15000u
+#define NDETH_REQUEST_LAST_GAP_MS  240000u
 /** The largest datagram one frame carries: 1500 - 3 (LLC) - 11 (link header). */
 #define NDETH_MAX_DATAGRAM (NDETH_MAX_LLC_LENGTH - NDETH_LLC_LEN - NDETH_HDR_LEN)
 /** Sequences count through seven bits (RetroIO NdLinkHeader.SequenceModulus, MEASURED
@@ -219,6 +227,13 @@ typedef struct XmsgLinkNdEth
     bool reserved;
     uint8_t frame[NDETH_MAX_FRAME];
     int transport_error; /**< the first negative send_frame result, reported by push */
+    /* Our connection request while it waits for its confirm (MEASURED from a SINTRAN K, see
+     * xmsg_link_ndeth.c open_new_connection): sends in this burst, when the burst and the last
+     * send were, and the time to the next burst. */
+    uint8_t req_sent;
+    uint32_t req_burst_ms;
+    uint32_t req_last_ms;
+    uint32_t req_gap_ms;
     XmsgFrameTap tap;    /**< the frame observer (xmsg_link.h); no function = none */
     uint32_t tap_now_ms; /**< the time given with the last call in, for the tap of frames we send */
     int last_state;
