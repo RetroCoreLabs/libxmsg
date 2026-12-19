@@ -339,6 +339,21 @@ bool fa_build_walk_block(uint8_t *block, const char *user, const char *spec)
         return false;
     }
     ulen = strlen(user);
+    /* A spec written with its user, "(USER)NAME:TYPE" as SINTRAN names a file: that user goes in
+     * the brackets and only the name in the two copies. Put through whole, the block read
+     * "(SYSTEM)(SYSTEM)NAME'(SYSTEM)NAME'" and a real SINTRAN L file server listed nothing for it
+     * (2026-12-19, nd-lang network lane). */
+    if (spec[0] == '(')
+    {
+        const char *close = strchr(spec, ')');
+        if (close == NULL || close == spec + 1)
+        {
+            return false;
+        }
+        user = spec + 1;
+        ulen = (size_t)(close - user);
+        spec = close + 1;
+    }
     slen = strlen(spec);
     if (ulen == 0u || 2u + ulen + 2u * (slen + 1u) > FA_WALK_BLOCK_SIZE)
     {

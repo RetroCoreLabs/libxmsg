@@ -176,7 +176,9 @@ size_t fa_build_read_block(uint8_t *out, size_t cap, const FaEnvelope *env, uint
  * first apostrophe).
  * @param block Receives FA_WALK_BLOCK_SIZE bytes.
  * @param user  The directory owner, "SYSTEM".
- * @param spec  The name, "SINTRAN:DATA", or "" for every file.
+ * @param spec  The name, "SINTRAN:DATA", or "" for every file. "(USER)NAME" names the user
+ *              in the spec: USER then goes in the brackets in place of `user`, and NAME in the
+ *              copies (2026-12-19: put through whole, a real file server matched nothing).
  * @return true when it fits.
  */
 bool fa_build_walk_block(uint8_t *block, const char *user, const char *spec);

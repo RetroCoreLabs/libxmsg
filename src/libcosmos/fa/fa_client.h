@@ -251,7 +251,8 @@ int fa_client_read(FaClient *c, XmsgNode *node, uint16_t peer_node, uint16_t pee
  * @brief Start a listing (LIST-FILES) or file statistics (FILE-STATISTICS): one `entry` callback
  *        per matching file, then `done` with result 0. The end of the directory (SINTRAN error
  *        197) is the normal end, not an error.
- * @param filter What to match, as SINTRAN takes it: "" for every file, "NAME:TYPE" for one.
+ * @param filter What to match, as SINTRAN takes it: "" for every file, "NAME:TYPE" for one,
+ *        "(USER)NAME:TYPE" to name the directory in the filter (see fa_build_walk_block).
  *        The server does the matching. The name block holds "(<remote_user>)" and the filter
  *        twice, 62 bytes in all.
  * The other arguments and the return value are as fa_client_read().

@@ -778,6 +778,18 @@ static void walk_requests_and_dates(void)
     CHECK(fa_build_walk_block(block, "SYSTEM", ""));
     CHECK(memcmp(block, "(SYSTEM)''", 10) == 0);
     CHECK_EQ(block[10], 0);
+    /* A filter written with its user, as SINTRAN names a file: the user goes in the brackets
+     * and only the name in the two copies. Passed through as it was, "(SYSTEM)LOAD-MODE:MODE"
+     * gave "(SYSTEM)(SYSTEM)LOAD-MODE:MODE'(SYSTEM)LOAD-MODE:MODE'", and a real SINTRAN L file
+     * server (private copy of nd100x SMD0.IMG, 2026-12-19) listed 0 files for it; with
+     * "LOAD-MODE:MODE" it listed the one file. */
+    CHECK(fa_build_walk_block(block, "SYSTEM", "(SYSTEM)SINTRAN:DATA"));
+    CHECK(memcmp(block, want, sizeof want) == 0);
+    CHECK(fa_build_walk_block(block, "SYSTEM", "(SYS)L"));
+    CHECK(memcmp(block, "(SYS)L'L'", 9) == 0);
+    CHECK_EQ(block[9], 0);
+    CHECK(!fa_build_walk_block(block, "SYSTEM", "(SYS"));
+    CHECK(!fa_build_walk_block(block, "SYSTEM", "()L"));
     /* "(" user ")" and two copies of the name must fit in 62. */
     CHECK(!fa_build_walk_block(block, "SYSTEM", "ABCDEFGHIJKLMNOPQRSTUVWXYZ0"));
     /* An ND date word: 0xC1FAAA75 is year 48 + 1950. */
