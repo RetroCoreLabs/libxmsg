@@ -12,7 +12,7 @@
  * link layer that SINTRAN and COSMOS use there (xmsg_link_ndeth.h, a port of RetroIO
  * NdLinkLayer.cs; design: nd-lang docs/xmsg-link-interface-2026-12-19.md). The node
  * talks to the link only through the table below, so it does not care which link it has, and a
- * frame tap for capture files can later sit in the link without the node knowing.
+ * frame tap for capture files (XmsgFrameTap below) sits in the link without the node knowing.
  *
  * The table was read off what the node asked LAPB for before the link existed (37 direct LAPB
  * calls in xmsg_node.c, 2026-12-17): start, stop, the carrier lost, the state, the free window
@@ -57,6 +57,24 @@ typedef struct XmsgLinkUp
     void (*frame_done)(void *ctx, uint32_t now_ms);
 } XmsgLinkUp;
 
+/**
+ * An observer at the link's lower edge, where whole frames pass (design: nd-lang
+ * docs/xmsg-link-interface-2026-12-19.md, section 3.3). NULL by default; the link calls it with
+ * every frame it sends (`outgoing` 1, just before the frame goes to the transport) and every frame
+ * it receives (`outgoing` 0, as it came, before anything is done with it). What a "frame" is:
+ *   - the ND Ethernet link: the whole Ethernet frame, destination MAC onward, no FCS;
+ *   - the LAPB link: address, control and information, without flags, escapes or FCS (the form
+ *     Wireshark's LAPB dissector reads; checked in its packet-lapb.c, 2026-12-19). Received frames
+ *     with a bad FCS never reach the tap.
+ * The tap must not call back into the link or the node. xmsg::pcap (libxmsg_pcap/xmsg_pcap.h)
+ * turns it into a capture file.
+ */
+typedef struct XmsgFrameTap
+{
+    void *ctx;
+    void (*frame)(void *ctx, int outgoing, const uint8_t *frame, size_t len, uint32_t now_ms);
+} XmsgFrameTap;
+
 /** @brief The functions of one kind of link. Every pointer is set; `self` is the link's state. */
 typedef struct XmsgLinkOps
 {
@@ -91,6 +109,8 @@ typedef struct XmsgLinkOps
     /** Hand waiting frames to the transport as far as it takes them. 0, or negative when the
      *  transport reported itself gone (the node then treats the carrier as lost). */
     int (*push)(void *self, uint32_t now_ms);
+    /** Show every frame to `tap` from now on (copied); NULL, or a tap with no function, stops it. */
+    void (*set_tap)(void *self, const XmsgFrameTap *tap);
 } XmsgLinkOps;
 
 /** @brief One link: its functions and its state. */

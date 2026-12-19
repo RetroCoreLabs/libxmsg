@@ -58,6 +58,7 @@ typedef struct XmsgLinkLapb
     size_t tx_len;                                  /**< encoded bytes in tx_scratch */
     size_t tx_sent;                                 /**< of which already accepted */
     bool tx_frame_open;                             /**< a frame is being encoded/sent */
+    XmsgFrameTap tap; /**< the frame observer (xmsg_link.h); no function = none */
 } XmsgLinkLapb;
 
 /**

@@ -15,6 +15,14 @@
  *     out of step, so it gives up rather than guess where the next frame starts).
  * A reader must not expect one frame per read: the peer may write the length on its own.
  *
+ * RetroServer's Ethernet hub (RetroIO RetroIO.Protocols.Xmsg.Hub, HubServer.cs and Member.cs, read
+ * 2026-12-19) speaks the same format to a machine, with one difference: its hello always carries
+ * version 2 ("a hub"), whatever the member sent. A member that says 1 ("a machine", as this code
+ * does) gets plain frames; only on a hub-to-hub link (version 2 both ways) does each frame carry
+ * a TTL byte and a 4-byte origin id in front. This reader ignores the version byte, so it joins a
+ * hub as a machine unchanged: a file read through a private RetroServer hub, with a private
+ * nd100x on the same hub, came back byte for byte (2026-12-19).
+ *
  * Use it under the ND Ethernet link (libxmsg/link/xmsg_link_ndeth.h) through
  * xmsg_node_init_ndeth(): xmsg_reth_transport() is the link's NdEthTransport, and each frame
  * xmsg_reth_poll() delivers goes to xmsg_node_feed_frame(). Same platforms and threading rule

@@ -285,6 +285,12 @@ int xmsg_node_init_ndeth(XmsgNode *n, const XmsgNodeConfig *cfg, const XmsgPorts
                          const XmsgNodeCallbacks *cb, XmsgLinkNdEth *eth, uint16_t local_link_id,
                          uint16_t peer_system, const NdEthTransport *transport);
 
+/**
+ * @brief Show every frame of the node's link to `tap` (xmsg_link.h), for a capture file
+ *        (libxmsg_pcap/xmsg_pcap.h). NULL stops it. The tap is copied.
+ */
+void xmsg_node_set_frame_tap(XmsgNode *n, const XmsgFrameTap *tap);
+
 /** @brief Start the link (SABM). */
 int xmsg_node_link_start(XmsgNode *n, uint32_t now_ms);
 

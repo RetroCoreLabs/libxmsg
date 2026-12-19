@@ -197,6 +197,10 @@ static void send_frame(XmsgLinkNdEth *l, const uint8_t dest[NDETH_MAC_LEN], cons
                  (unsigned)len);
         return;
     }
+    if (l->tap.frame != NULL)
+    {
+        l->tap.frame(l->tap.ctx, 1, l->frame, n, l->tap_now_ms);
+    }
     r = l->transport.send_frame(l->transport.ctx, l->frame, n);
     if (r < 0 && l->transport_error == 0)
     {
@@ -547,7 +551,18 @@ int xmsg_link_ndeth_rx(XmsgLinkNdEth *l, const uint8_t *frame, size_t len, uint3
     NdEthHeader h;
     (void)now_ms;
 
-    if (l == NULL || !ndeth_frame_parse(frame, len, &dest, &src, &payload, &payload_len))
+    if (l == NULL)
+    {
+        return XMSG_EPROTO;
+    }
+    /* Every frame that reaches the link is shown as it came, before it is judged: a frame thrown
+     * away below is exactly what a capture is for. */
+    l->tap_now_ms = now_ms;
+    if (l->tap.frame != NULL)
+    {
+        l->tap.frame(l->tap.ctx, 0, frame, len, now_ms);
+    }
+    if (!ndeth_frame_parse(frame, len, &dest, &src, &payload, &payload_len))
     {
         return XMSG_EPROTO;
     }
@@ -658,7 +673,7 @@ int xmsg_link_ndeth_rx(XmsgLinkNdEth *l, const uint8_t *frame, size_t len, uint3
 static int link_start(void *self, uint32_t now_ms)
 {
     XmsgLinkNdEth *l = (XmsgLinkNdEth *)self;
-    (void)now_ms;
+    l->tap_now_ms = now_ms;
     if (l->peer_system != 0u)
     {
         xmsg_link_ndeth_reopen(l, l->peer_system);
@@ -671,7 +686,7 @@ static int link_start(void *self, uint32_t now_ms)
 static int link_stop(void *self, uint32_t now_ms)
 {
     XmsgLinkNdEth *l = (XmsgLinkNdEth *)self;
-    (void)now_ms;
+    l->tap_now_ms = now_ms;
     if (l->has_learned_peer && l->peer_link_id != 0u)
     {
         send_control(l, NDETH_KIND_DISCONNECT_REQUEST_60, NDETH_REOPEN_DISCONNECT_SEQUENCE,
@@ -747,7 +762,7 @@ static int link_commit(void *self, size_t len, uint32_t now_ms)
 {
     XmsgLinkNdEth *l = (XmsgLinkNdEth *)self;
     int r;
-    (void)now_ms;
+    l->tap_now_ms = now_ms;
     if (!l->reserved)
     {
         return XMSG_ESTATE;
@@ -804,9 +819,22 @@ static int link_push(void *self, uint32_t now_ms)
 {
     XmsgLinkNdEth *l = (XmsgLinkNdEth *)self;
     int e = l->transport_error;
-    (void)now_ms;
+    l->tap_now_ms = now_ms;
     l->transport_error = 0;
     return (e < 0) ? e : 0;
+}
+
+static void link_set_tap(void *self, const XmsgFrameTap *tap)
+{
+    XmsgLinkNdEth *l = (XmsgLinkNdEth *)self;
+    if (tap != NULL)
+    {
+        l->tap = *tap;
+    }
+    else
+    {
+        memset(&l->tap, 0, sizeof l->tap);
+    }
 }
 
 static const XmsgLinkOps s_ndeth_ops = {
@@ -824,6 +852,7 @@ static const XmsgLinkOps s_ndeth_ops = {
     .rx_frame = link_rx_frame,
     .tick = link_tick,
     .push = link_push,
+    .set_tap = link_set_tap,
 };
 
 int xmsg_link_ndeth_init(XmsgLinkNdEth *l, uint16_t local_system, uint16_t local_link_id,

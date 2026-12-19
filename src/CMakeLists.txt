@@ -21,6 +21,7 @@ option(XMSG_WITH_FTP "Build the FTP command core inside libcosmos (needs XMSG_WI
 option(XMSG_BUILD_TESTS "Build the CTest unit tests" ${XMSG_IS_TOP_LEVEL})
 option(XMSG_BUILD_EXAMPLES "Build the host examples" ${XMSG_IS_TOP_LEVEL})
 option(XMSG_WITH_TCP "Build xmsg::tcp, the optional HDLC-over-TCP transport for PC hosts" ${XMSG_IS_TOP_LEVEL})
+option(XMSG_WITH_PCAP "Build xmsg::pcap, the optional pcap writer for the frame tap" ${XMSG_IS_TOP_LEVEL})
 option(XMSG_WERROR "Treat every warning as an error (CI only)" OFF)
 
 set(XMSG_MAX_SESSIONS 20 CACHE STRING "Sessions (TAD, FA, ...) one node can hold; host_tad_telnet needs 16, XMSGGW uses 20")
@@ -205,6 +206,15 @@ if(XMSG_WITH_TCP)
         target_link_libraries(xmsg_tcp PUBLIC ws2_32)
     endif()
     add_library(xmsg::tcp ALIAS xmsg_tcp)
+endif()
+
+# The pcap writer for the frame tap at a link's lower edge (libxmsg_pcap/xmsg_pcap.h). Its own
+# library, like xmsg::tcp: no file and no clock of its own, the program supplies both.
+if(XMSG_WITH_PCAP)
+    add_library(xmsg_pcap STATIC libxmsg_pcap/xmsg_pcap.c)
+    target_include_directories(xmsg_pcap PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
+    target_link_libraries(xmsg_pcap PUBLIC xmsg::xmsg PRIVATE house_warnings)
+    add_library(xmsg::pcap ALIAS xmsg_pcap)
 endif()
 
 # ---------------------------------------------------------------------------------------------

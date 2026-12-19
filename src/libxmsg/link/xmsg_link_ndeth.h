@@ -219,6 +219,8 @@ typedef struct XmsgLinkNdEth
     bool reserved;
     uint8_t frame[NDETH_MAX_FRAME];
     int transport_error; /**< the first negative send_frame result, reported by push */
+    XmsgFrameTap tap;    /**< the frame observer (xmsg_link.h); no function = none */
+    uint32_t tap_now_ms; /**< the time given with the last call in, for the tap of frames we send */
     int last_state;
     NdEthStats stats;
 } XmsgLinkNdEth;

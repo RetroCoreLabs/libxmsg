@@ -192,6 +192,14 @@ int xmsg_node_init_ndeth(XmsgNode *n, const XmsgNodeConfig *cfg, const XmsgPorts
     return node_finish(n);
 }
 
+void xmsg_node_set_frame_tap(XmsgNode *n, const XmsgFrameTap *tap)
+{
+    if (n != NULL)
+    {
+        n->link.ops->set_tap(n->link.self, tap);
+    }
+}
+
 int xmsg_node_link_start(XmsgNode *n, uint32_t now_ms)
 {
     int rc = n->link.ops->start(n->link.self, now_ms);

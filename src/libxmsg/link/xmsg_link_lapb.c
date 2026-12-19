@@ -103,9 +103,20 @@ static int32_t link_peer_node(const void *self)
     return lapb_peer_node(l->lapb);
 }
 
+/* Show one frame to the tap, if there is one. Frames here have no flags, escapes or FCS. */
+static void tap_frame(const XmsgLinkLapb *l, int outgoing, const uint8_t *frame, size_t len,
+                      uint32_t now_ms)
+{
+    if (l->tap.frame != NULL)
+    {
+        l->tap.frame(l->tap.ctx, outgoing, frame, len, now_ms);
+    }
+}
+
 /* One received LAPB frame: the node hears of it first (settle clock), then LAPB takes it. */
 static void rx_one_frame(XmsgLinkLapb *l, const uint8_t *frame, size_t len, uint32_t now_ms)
 {
+    tap_frame(l, 0, frame, len, now_ms);
     l->up.frame_seen(l->up.ctx, now_ms);
     (void)lapb_rx_frame(l->lapb, frame, len, now_ms);
 }
@@ -168,7 +179,6 @@ static int link_tick(void *self, uint32_t now_ms)
 static int link_push(void *self, uint32_t now_ms)
 {
     XmsgLinkLapb *l = (XmsgLinkLapb *)self;
-    (void)now_ms;
     for (;;)
     {
         if (l->tx_sent < l->tx_len)
@@ -199,6 +209,7 @@ static int link_push(void *self, uint32_t now_ms)
                 {
                     return 0;
                 }
+                tap_frame(l, 1, l->tx_frame, (size_t)fl, now_ms);
                 byte_frame_tx_begin(&l->tx, l->tx_frame, (size_t)fl);
                 l->tx_frame_open = true;
             }
@@ -219,6 +230,7 @@ static int link_push(void *self, uint32_t now_ms)
             {
                 return 0;
             }
+            tap_frame(l, 1, l->tx_frame, (size_t)fl, now_ms);
             memcpy(l->tx_scratch, l->tx_frame, (size_t)fl);
             l->tx_len = (size_t)fl;
             if (!l->transport_adds_fcs)
@@ -227,6 +239,19 @@ static int link_push(void *self, uint32_t now_ms)
                 l->tx_len += HDLC_FCS_SIZE;
             }
         }
+    }
+}
+
+static void link_set_tap(void *self, const XmsgFrameTap *tap)
+{
+    XmsgLinkLapb *l = (XmsgLinkLapb *)self;
+    if (tap != NULL)
+    {
+        l->tap = *tap;
+    }
+    else
+    {
+        memset(&l->tap, 0, sizeof l->tap);
     }
 }
 
@@ -245,6 +270,7 @@ static const XmsgLinkOps s_lapb_ops = {
     .rx_frame = link_rx_frame,
     .tick = link_tick,
     .push = link_push,
+    .set_tap = link_set_tap,
 };
 
 /* ------------------------------------------------------------------------------------------ */

@@ -8,6 +8,11 @@
  * link defined there for our node. Environment (the line, node and count file as in
  * test_nd100x_tad.c, see nd100x_line.h):
  *   ND100X_HDLC_HOST   host:port of the line (unset: SKIPPED, exit code 2)
+ *   ND100X_ETH_HOST    instead of the HDLC line: host:port of an Ethernet segment that speaks
+ *                      RETH (an nd100x card set to listen, or a RetroServer hub); the node then
+ *                      runs on the ND Ethernet link (xmsg_node_init_ndeth) and opens a connection
+ *                      to ND100X_PEER_SYSTEM. Our node number is then our system number.
+ *   ND100X_LINK_ID     Ethernet only: our link id (default 0x2143)
  *   ND100X_OUR_NODE    our node number (default 19999)
  *   ND100X_PEER_NODE   the machine's node number (default 100)
  *   ND100X_PEER_SYSTEM its system number (default: the node number)
@@ -31,8 +36,28 @@
 #include "libcosmos/fa/fa_replies.h"
 #include "libxmsg/log/xmsg_log.h"
 #include "libxmsg/xmsg/xmsg_node.h"
+#include "libxmsg_tcp/xmsg_reth.h"
 
 #include "integration/nd100x_line.h"
+
+#include <stdlib.h>
+#include <time.h>
+
+/* The Ethernet line (ND100X_ETH_HOST). */
+static XmsgTcp s_eth_tcp;
+static XmsgReth s_reth;
+static XmsgLinkNdEth s_eth_link;
+
+static void on_eth_frame(void *ctx, const uint8_t *frame, size_t len)
+{
+    (void)xmsg_node_feed_frame((XmsgNode *)ctx, frame, len, test_now_ms());
+}
+
+static void eth_wait(void)
+{
+    struct timespec ts = {0, 5 * 1000000L};
+    (void)nanosleep(&ts, NULL);
+}
 #include "pair/test_pair.h"
 #include "test_util.h"
 
@@ -116,6 +141,12 @@ static void on_done(void *ctx, int result, uint16_t sintran_error)
 int main(void)
 {
     const char *spec = getenv("ND100X_HDLC_HOST");
+    const char *eth_spec = getenv("ND100X_ETH_HOST");
+    const bool eth = (spec == NULL && eth_spec != NULL);
+    if (eth)
+    {
+        spec = eth_spec;
+    }
     const char *file = getenv("ND100X_FA_FILE");
     const char *out_path = getenv("ND100X_FA_OUT");
     const char *list = getenv("ND100X_FA_LIST");
@@ -124,7 +155,8 @@ int main(void)
     if (spec == NULL || !parse_host(spec, host, sizeof host, &port) ||
         (file == NULL && list == NULL))
     {
-        printf("SKIPPED: set ND100X_HDLC_HOST=host:port and ND100X_FA_FILE or ND100X_FA_LIST\n");
+        printf("SKIPPED: set ND100X_HDLC_HOST (or ND100X_ETH_HOST)=host:port and ND100X_FA_FILE or "
+               "ND100X_FA_LIST\n");
         return 2;
     }
     uint16_t own = env_u16("ND100X_OUR_NODE", 19999);
@@ -141,8 +173,22 @@ int main(void)
            (list != NULL) ? list : file, (unsigned)peer, (unsigned)peer_system, user);
 
     CHECK_EQ(test_tcp_startup(), 0);
-    s_sock = test_tcp_connect_host(host, port);
-    if (s_sock == -1)
+    if (eth)
+    {
+        xmsg_tcp_init(&s_eth_tcp);
+        if (xmsg_tcp_connect(&s_eth_tcp, host, port) != XMSG_OK ||
+            xmsg_reth_start(&s_reth, &s_eth_tcp) != XMSG_OK)
+        {
+            printf("cannot connect to %s:%u\n", host, (unsigned)port);
+            CHECK(false);
+            TEST_DONE();
+        }
+    }
+    else
+    {
+        s_sock = test_tcp_connect_host(host, port);
+    }
+    if (!eth && s_sock == -1)
     {
         printf("cannot connect to %s:%u\n", host, (unsigned)port);
         CHECK(false);
@@ -167,7 +213,17 @@ int main(void)
     ports.flags1.save_port_seed = store_save_seed;
     ports.log = sink;
     memset(&cb, 0, sizeof cb);
-    CHECK_EQ(xmsg_node_init(&node, &cfg, &ports, &cb), XMSG_OK);
+    if (eth)
+    {
+        NdEthTransport t = xmsg_reth_transport(&s_reth);
+        CHECK_EQ(xmsg_node_init_ndeth(&node, &cfg, &ports, &cb, &s_eth_link,
+                                      env_u16("ND100X_LINK_ID", 0x2143), peer_system, &t),
+                 XMSG_OK);
+    }
+    else
+    {
+        CHECK_EQ(xmsg_node_init(&node, &cfg, &ports, &cb), XMSG_OK);
+    }
 
     static Got got;
     if (out_path != NULL)
@@ -191,7 +247,15 @@ int main(void)
     while (now - start < 120000u && !got.done)
     {
         now = test_now_ms();
-        int r = test_tcp_read(s_sock, chunk, sizeof chunk);
+        if (eth)
+        {
+            if (xmsg_reth_poll(&s_reth, on_eth_frame, &node) != XMSG_OK)
+            {
+                printf("  the line closed\n");
+                break;
+            }
+        }
+        int r = eth ? 0 : test_tcp_read(s_sock, chunk, sizeof chunk);
         if (r < 0)
         {
             printf("  the line closed\n");
@@ -227,11 +291,25 @@ int main(void)
             }
             started = true;
         }
-        test_tcp_wait_readable(s_sock, 10);
+        if (eth)
+        {
+            eth_wait();
+        }
+        else
+        {
+            test_tcp_wait_readable(s_sock, 10);
+        }
     }
     /* Let our last acknowledgements go out. */
     for (uint32_t until = now + 500u; now < until; now = test_now_ms())
     {
+        if (eth)
+        {
+            (void)xmsg_reth_poll(&s_reth, on_eth_frame, &node);
+            xmsg_node_tick(&node, now);
+            eth_wait();
+            continue;
+        }
         int r = test_tcp_read(s_sock, chunk, sizeof chunk);
         if (r > 0)
         {
@@ -262,6 +340,14 @@ int main(void)
            (unsigned)client.stats.messages_in, (unsigned)client.stats.xense_resends,
            (unsigned)(now - start));
     xmsg_node_link_stop(&node, now);
-    test_tcp_close(s_sock);
+    if (eth)
+    {
+        (void)xmsg_reth_poll(&s_reth, on_eth_frame, &node);
+        xmsg_tcp_close(&s_eth_tcp);
+    }
+    else
+    {
+        test_tcp_close(s_sock);
+    }
     TEST_DONE();
 }
