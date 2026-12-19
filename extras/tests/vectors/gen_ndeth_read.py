@@ -17,6 +17,8 @@ LAST = "02:29:16.778"
 
 
 def main():
+    # LF on every system: the repository is LF only (on Windows print would write CR LF).
+    sys.stdout.reconfigure(newline="\n")
     rows = []
     with open(sys.argv[1], encoding="ascii") as f:
         for line in f:
