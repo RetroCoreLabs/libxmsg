@@ -75,8 +75,11 @@ if(TARGET cosmos::cosmos)
     target_link_libraries(test_cosmos_fa PRIVATE cosmos::cosmos)
     if(TARGET xmsg::tcp)
         # Reads over HDLC, or with ND100X_ETH_HOST over the ND Ethernet link (RETH, xmsg::tcp).
-        xmsg_add_integration_test(nd100x_fa)
-        target_link_libraries(test_nd100x_fa PRIVATE cosmos::cosmos xmsg::tcp)
+        # ND100X_PCAP_FILE writes a capture of the node's link (xmsg::pcap).
+        if(TARGET xmsg::pcap)
+            xmsg_add_integration_test(nd100x_fa)
+            target_link_libraries(test_nd100x_fa PRIVATE cosmos::cosmos xmsg::tcp xmsg::pcap)
+        endif()
     endif()
 endif()
 # The file server, linked WITHOUT libxmsg: the test also proves it needs only cosmos::common.

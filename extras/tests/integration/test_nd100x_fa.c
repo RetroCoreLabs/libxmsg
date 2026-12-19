@@ -36,6 +36,7 @@
 #include "libcosmos/fa/fa_replies.h"
 #include "libxmsg/log/xmsg_log.h"
 #include "libxmsg/xmsg/xmsg_node.h"
+#include "libxmsg_pcap/xmsg_pcap.h"
 #include "libxmsg_tcp/xmsg_reth.h"
 
 #include "integration/nd100x_line.h"
@@ -47,6 +48,20 @@
 static XmsgTcp s_eth_tcp;
 static XmsgReth s_reth;
 static XmsgLinkNdEth s_eth_link;
+
+/* ND100X_PCAP_FILE: a capture of this node's own link through the frame tap (xmsg::pcap). */
+static XmsgPcap s_pcap;
+static int pcap_file_write(void *ctx, const uint8_t *bytes, size_t len)
+{
+    return (fwrite(bytes, 1, len, (FILE *)ctx) == len) ? (int)len : -1;
+}
+static uint64_t pcap_clock_us(void *ctx)
+{
+    struct timespec ts;
+    (void)ctx;
+    (void)clock_gettime(CLOCK_REALTIME, &ts);
+    return (uint64_t)ts.tv_sec * 1000000u + (uint64_t)ts.tv_nsec / 1000u;
+}
 
 static void on_eth_frame(void *ctx, const uint8_t *frame, size_t len)
 {
@@ -242,6 +257,23 @@ int main(void)
     bool reach_sent = false;
     uint32_t reach_at = 0;
     uint8_t chunk[2048];
+    const char *pcap_path = getenv("ND100X_PCAP_FILE");
+    FILE *pcap_file = NULL;
+    if (pcap_path != NULL)
+    {
+        pcap_file = fopen(pcap_path, "wb");
+        CHECK(pcap_file != NULL);
+        if (pcap_file != NULL)
+        {
+            XmsgPcapOutput po = {pcap_file, pcap_file_write, pcap_clock_us};
+            CHECK_EQ(xmsg_pcap_start(
+                         &s_pcap,
+                         eth ? XMSG_PCAP_LINKTYPE_ETHERNET : XMSG_PCAP_LINKTYPE_LAPB_WITH_DIR, &po),
+                     XMSG_OK);
+            XmsgFrameTap tap = xmsg_pcap_tap(&s_pcap);
+            xmsg_node_set_frame_tap(&node, &tap);
+        }
+    }
     xmsg_node_link_start(&node, now);
 
     while (now - start < 120000u && !got.done)
@@ -348,6 +380,13 @@ int main(void)
     else
     {
         test_tcp_close(s_sock);
+    }
+    if (pcap_file != NULL)
+    {
+        xmsg_node_set_frame_tap(&node, NULL);
+        CHECK_EQ(s_pcap.error, 0);
+        printf("  pcap: %u frames to %s\n", (unsigned)s_pcap.frames, pcap_path);
+        CHECK_EQ(fclose(pcap_file), 0);
     }
     TEST_DONE();
 }
