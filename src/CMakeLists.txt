@@ -198,7 +198,7 @@ endif()
 # has no sockets and never depends on it (Ronny, 2026-12-07).
 # ---------------------------------------------------------------------------------------------
 if(XMSG_WITH_TCP)
-    add_library(xmsg_tcp STATIC libxmsg_tcp/xmsg_tcp.c)
+    add_library(xmsg_tcp STATIC libxmsg_tcp/xmsg_tcp.c libxmsg_tcp/xmsg_reth.c)
     target_include_directories(xmsg_tcp PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
     target_link_libraries(xmsg_tcp PUBLIC xmsg::xmsg PRIVATE house_warnings)
     if(WIN32)

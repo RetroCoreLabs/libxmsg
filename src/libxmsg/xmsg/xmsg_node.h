@@ -41,7 +41,8 @@
 #include "libhdlc/byte_frame.h"
 #include "libxmsg/lapb/lapb.h"
 #include "libxmsg/link/xmsg_link.h"
-#include "libxmsg/link/xmsg_link_lapb.h" /* XmsgFraming, the LAPB link */
+#include "libxmsg/link/xmsg_link_lapb.h"  /* XmsgFraming, the LAPB link */
+#include "libxmsg/link/xmsg_link_ndeth.h" /* the ND Ethernet link, xmsg_node_init_ndeth() */
 #include "libxmsg/xmsg/xmsg_dg.h"
 #include "libxmsg/xmsg/xmsg_flags1.h"
 #include "libxmsg/xmsg/xmsg_frag.h"
@@ -199,8 +200,9 @@ struct XmsgNode
     XmsgPorts ports;
     XmsgNodeCallbacks cb;
 
-    /* The link under the node (link/xmsg_link.h). The node calls only link.ops; today the one
-     * kind of link is LAPB over HDLC (lapb_link, with its byte framer). */
+    /* The link under the node (link/xmsg_link.h). The node calls only link.ops. xmsg_node_init()
+     * puts LAPB over HDLC here (lapb_link, with its byte framer); xmsg_node_init_ndeth() puts the
+     * ND Ethernet link here, whose storage the caller keeps (lapb_link and lapb then stay unused). */
     XmsgLink link;
     XmsgLinkLapb lapb_link;
 
@@ -262,6 +264,22 @@ void xmsg_node_config_default(XmsgNodeConfig *cfg, uint16_t own_node);
  */
 int xmsg_node_init(XmsgNode *n, const XmsgNodeConfig *cfg, const XmsgPorts *ports,
                    const XmsgNodeCallbacks *cb);
+
+/**
+ * @brief Set up a node on the ND Ethernet link (link/xmsg_link_ndeth.h) in place of LAPB over
+ *        HDLC. `ports.transport` is not used (it may be empty); frames leave through `transport`
+ *        and come in through xmsg_node_feed_frame(), one whole Ethernet frame per call.
+ *        cfg.lapb, cfg.framing, cfg.transport_adds_fcs and cfg.hdlc_accm do not apply.
+ *        The link_state callback then carries the link's NdEthState numbers in its LapbState
+ *        argument. xmsg_node_link_start() opens a connection to `peer_system` (the reopen a
+ *        restarted SINTRAN sends); with `peer_system` 0 the node waits for the peer to speak.
+ * @param eth           The link's storage (about 96 KiB); must outlive the node.
+ * @param local_link_id This node's link id: a value the peer has not seen from us, never 0.
+ * @return XMSG_OK or XMSG_EINVAL.
+ */
+int xmsg_node_init_ndeth(XmsgNode *n, const XmsgNodeConfig *cfg, const XmsgPorts *ports,
+                         const XmsgNodeCallbacks *cb, XmsgLinkNdEth *eth, uint16_t local_link_id,
+                         uint16_t peer_system, const NdEthTransport *transport);
 
 /** @brief Start the link (SABM). */
 int xmsg_node_link_start(XmsgNode *n, uint32_t now_ms);

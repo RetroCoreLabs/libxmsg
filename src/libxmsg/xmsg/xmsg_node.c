@@ -98,13 +98,10 @@ static void on_link_frame_done(void *ctx, uint32_t now_ms)
     node_pump((XmsgNode *)ctx, now_ms);
 }
 
-int xmsg_node_init(XmsgNode *n, const XmsgNodeConfig *cfg, const XmsgPorts *ports,
-                   const XmsgNodeCallbacks *cb)
+/* What both kinds of node share: the config, the ports, the callbacks. The link comes after. */
+static void node_setup(XmsgNode *n, const XmsgNodeConfig *cfg, const XmsgPorts *ports,
+                       const XmsgNodeCallbacks *cb)
 {
-    if (n == NULL || cfg == NULL || ports == NULL || ports->transport.write == NULL)
-    {
-        return XMSG_EINVAL;
-    }
     memset(n, 0, sizeof *n);
     n->cfg = *cfg;
     if (n->cfg.own_system == 0)
@@ -118,19 +115,23 @@ int xmsg_node_init(XmsgNode *n, const XmsgNodeConfig *cfg, const XmsgPorts *port
         n->cb = *cb;
     }
     xmsg_log_set_sink(&n->ports.log);
+}
 
+/* The callbacks every link gets from the node. */
+static XmsgLinkUp link_up_for(XmsgNode *n)
+{
     XmsgLinkUp up;
     up.ctx = n;
     up.frame_seen = on_link_frame_seen;
     up.info = on_link_info;
     up.state = on_link_state;
     up.frame_done = on_link_frame_done;
-    if (xmsg_link_lapb_init(&n->lapb_link, &n->lapb, &n->cfg.lapb, n->cfg.framing,
-                            n->cfg.transport_adds_fcs, n->cfg.hdlc_accm, &n->ports.transport, &up,
-                            &n->link) != XMSG_OK)
-    {
-        return XMSG_EINVAL;
-    }
+    return up;
+}
+
+/* What both kinds of node do once the link is in place. */
+static int node_finish(XmsgNode *n)
+{
     xmsg_flags1_init(&n->flags1, &n->ports.flags1, n->cfg.persist_every);
     uint16_t seed = n->cfg.portword_seed;
     if (n->ports.flags1.load_port_seed != NULL &&
@@ -141,6 +142,43 @@ int xmsg_node_init(XmsgNode *n, const XmsgNodeConfig *cfg, const XmsgPorts *port
     xmsg_portword_init(&n->portwords, seed);
     xmsg_reasm_init(&n->reasm);
     return XMSG_OK;
+}
+
+int xmsg_node_init(XmsgNode *n, const XmsgNodeConfig *cfg, const XmsgPorts *ports,
+                   const XmsgNodeCallbacks *cb)
+{
+    if (n == NULL || cfg == NULL || ports == NULL || ports->transport.write == NULL)
+    {
+        return XMSG_EINVAL;
+    }
+    node_setup(n, cfg, ports, cb);
+    XmsgLinkUp up = link_up_for(n);
+    if (xmsg_link_lapb_init(&n->lapb_link, &n->lapb, &n->cfg.lapb, n->cfg.framing,
+                            n->cfg.transport_adds_fcs, n->cfg.hdlc_accm, &n->ports.transport, &up,
+                            &n->link) != XMSG_OK)
+    {
+        return XMSG_EINVAL;
+    }
+    return node_finish(n);
+}
+
+int xmsg_node_init_ndeth(XmsgNode *n, const XmsgNodeConfig *cfg, const XmsgPorts *ports,
+                         const XmsgNodeCallbacks *cb, XmsgLinkNdEth *eth, uint16_t local_link_id,
+                         uint16_t peer_system, const NdEthTransport *transport)
+{
+    if (n == NULL || cfg == NULL || ports == NULL || eth == NULL || transport == NULL)
+    {
+        return XMSG_EINVAL;
+    }
+    node_setup(n, cfg, ports, cb);
+    XmsgLinkUp up = link_up_for(n);
+    /* The Ethernet link names this node by its system number (its MAC is built from it). */
+    if (xmsg_link_ndeth_init(eth, n->cfg.own_system, local_link_id, peer_system, transport, &up,
+                             &n->link) != XMSG_OK)
+    {
+        return XMSG_EINVAL;
+    }
+    return node_finish(n);
 }
 
 int xmsg_node_link_start(XmsgNode *n, uint32_t now_ms)
