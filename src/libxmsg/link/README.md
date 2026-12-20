@@ -50,3 +50,21 @@ The link now repeats its own request the same way (`link_tick`): eleven sends 20
 15 s apart and doubling, each with the next link id. 200 ms lies inside the measured spread; the
 gap after 240 s was not measured and stays at 240 s (NOT VALIDATED). Test:
 `our_request_is_repeated_like_sintrans` in extras/tests/test_link_ndeth.c.
+
+### Where the K's first link id comes from: still NOT KNOWN (2026-12-20)
+
+- A fifth boot of the same fresh image, with its Ethernet going to a listener that never answers,
+  started at 03D9 and went up by one per burst (03D9 to 03DD). Five boots, five first ids: 04C0,
+  04C6, 04BF, 03E4, 03D9.
+- NDInsight's note SINTRAN/XMSG/DOC/COSMOS-ETHERNET-LINK-CONTROL-FRAMES-2026-08-03.md says the
+  Ethernet card's own firmware never touches this header, so the id is set on the ND-100 side, in
+  the network server ENNS0. That note was read, not checked again here.
+- A full read of physical memory through nd100x's debugger port, taken while the K was on its
+  first to fifth burst, found the id only in the request frames in the card's memory window. No
+  other word held a value from 03D9 to 03DD in a way that marks it as the counter. So the id is
+  not plainly kept as one word holding the current value. How it is made is NOT KNOWN.
+- Next: read ENNS0 (NDInsight Installation/Communication/Ethernet/x/linked/ENNS0-LNK.PROG, run
+  through nd100-dis) for the code that fills the request frame, or stop on the write of the
+  frame's id word in the card window and read the instructions before it.
+
+Until that is read, the link keeps its own first id (the host's `local_link_id`).
