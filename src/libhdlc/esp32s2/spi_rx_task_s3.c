@@ -152,7 +152,7 @@ void spi_rx_task_print_dma(line_text_fn print)
         for (int col = 0; col < 16; col++)
         {
             int i = (first + row * 16 + col) % DESC_COUNT;
-            line_log_printf(print, " %c", g_desc[i].owner == OWNER_DMA ? 'D' : 's');
+            line_log_printf(print, " %c", g_desc[i].dw0.owner == OWNER_DMA ? 'D' : 's');
             for (int k = 0; k < DESC_BYTES; k++)
             {
                 line_log_printf(print, "%02X", g_dma_buf[i][k]);
@@ -170,11 +170,11 @@ static void build_ring(void)
     for (int i = 0; i < DESC_COUNT; i++)
     {
         dma_descriptor_t *d = &g_desc[i];
-        d->size = DESC_BYTES;
-        d->length = 0;
-        d->err_eof = 0;
-        d->suc_eof = 0;
-        d->owner = OWNER_DMA;
+        d->dw0.size = DESC_BYTES;
+        d->dw0.length = 0;
+        d->dw0.err_eof = 0;
+        d->dw0.suc_eof = 0;
+        d->dw0.owner = OWNER_DMA;
         d->buffer = g_dma_buf[i];
         d->next = &g_desc[(i + 1) % DESC_COUNT];
         memset(g_dma_buf[i], SENTINEL, DESC_BYTES);
@@ -203,8 +203,8 @@ static bool word_written(int i)
 static void give_back(int i)
 {
     memset(g_dma_buf[i], SENTINEL, DESC_BYTES);
-    g_desc[i].length = 0;
-    g_desc[i].owner = OWNER_DMA;
+    g_desc[i].dw0.length = 0;
+    g_desc[i].dw0.owner = OWNER_DMA;
     g_peeked[i] = false;
 }
 
@@ -443,7 +443,7 @@ void spi_rx_task_run(void *params)
             int idx = g_next_index;
             dma_descriptor_t *d = &g_desc[idx];
 
-            if (d->owner == OWNER_SOFTWARE)
+            if (d->dw0.owner == OWNER_SOFTWARE)
             {
                 if (!g_peeked[idx])
                 {
@@ -474,7 +474,7 @@ void spi_rx_task_run(void *params)
         flush_pending();
 
         /* Hand back every peeked descriptor the DMA has closed since. */
-        while (g_peek_count > 0 && g_desc[g_peek_fifo[g_peek_head]].owner == OWNER_SOFTWARE)
+        while (g_peek_count > 0 && g_desc[g_peek_fifo[g_peek_head]].dw0.owner == OWNER_SOFTWARE)
         {
             give_back(g_peek_fifo[g_peek_head]);
             g_peek_head = (g_peek_head + 1) % DESC_COUNT;
