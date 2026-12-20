@@ -4,9 +4,9 @@
 ** The S3 twin of spi_rx_task.c (the S2 driver; read its header for the   **
 ** line theory: slave mode, CS held low inside the GPIO matrix, segmented **
 ** DMA so the receive never ends, one 4-byte buffer per descriptor, the   **
-** sentinel and "peek" tricks, the glitch filter). Same pins as the S2:    **
-**   PIN_RX_CLOCK GPIO 12 <- receive clock from the far end               **
-**   PIN_RX_DATA  GPIO 9  <- RD, the data we receive                      **
+** sentinel and "peek" tricks, the glitch filter). Carrier-board pins:    **
+**   PIN_RX_CLOCK GPIO 10 <- receive clock from the far end (S2: 12)       **
+**   PIN_RX_DATA  GPIO 13 <- RD, the data we receive (S2: 9)               **
 **                                                                       **
 ** What differs on the S3 (read in the SDK headers 2026-12-20):           **
 **  - The DMA is GDMA (esp_private/gdma.h): a channel is allocated, tied  **
@@ -47,8 +47,11 @@
 #include "libhdlc/esp32s2/line_log.h"
 #include "libhdlc/hdlc.h"
 
-#define PIN_RX_CLOCK 12
-#define PIN_RX_DATA  9
+/* Carrier-board pins of the S3 Mini (docs/S2-S3-Dual-Target-Brief.md section 2): RX_CLOCK J2.7 is
+ * GPIO 10, RX_DATA J2.5 is GPIO 13 (labelled MISO by the S3 Mini, used here as the slave DATA input
+ * through the GPIO matrix). They are NOT the S2 numbers 12 and 9. */
+#define PIN_RX_CLOCK 10
+#define PIN_RX_DATA  13
 
 /* Descriptor owner bit (lldesc_t.owner), values from the ROM header
  * esp32s2/rom/lldesc.h: LLDESC_SW_OWNED = 0, LLDESC_HW_OWNED = 1. That header

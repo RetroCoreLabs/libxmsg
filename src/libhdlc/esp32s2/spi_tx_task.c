@@ -44,11 +44,17 @@
 #include "libhdlc/esp32s2/line_log.h"
 #include "libhdlc/hdlc.h"
 
-/* Fixed GPIO numbers, the same on both chips. They used to be the board's SCK
- * and MOSI names, which are 7 and 11 on the LOLIN S2 Mini but 12 and 11 on
- * the LOLIN S3 Mini: 12 is the receive clock pin (spi_rx_task.c). */
+/* GPIO numbers of the two transmit signals. The same physical pads on the carrier board, but the
+ * S3 Mini wires them to other GPIOs than the S2 Mini (docs/S2-S3-Dual-Target-Brief.md section 2,
+ * "Authoritative pin mapping": S2 TX_CLOCK 7, TX_DATA 11; S3 TX_CLOCK 12, TX_DATA 11).
+ * They used to be the board's SCK and MOSI names, which are 7 and 11 on the LOLIN S2 Mini. */
+#if defined(CONFIG_IDF_TARGET_ESP32S3)
+#define PIN_TX_CLOCK 12
+#define PIN_TX_DATA  11
+#else
 #define PIN_TX_CLOCK 7
 #define PIN_TX_DATA  11
+#endif
 
 /* Bytes per DMA transaction: about CHUNK_MS of line time at the current bit
  * rate, between CHUNK_MIN and CHUNK_MAX, a multiple of 4. Two are queued, so
