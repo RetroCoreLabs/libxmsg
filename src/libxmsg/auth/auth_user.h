@@ -80,6 +80,12 @@ typedef struct AuthUserStore
     void *ctx;
     int (*lookup)(void *ctx, const char *name, AuthUser *out);
     int (*save)(void *ctx, const AuthUser *u);
+    /** PBKDF2 count the store's own records use, so the fake check for an unknown name does the
+     *  same amount of work as a real one. 0 (an old initialiser that stops at `save`) means
+     *  AUTH_DEFAULT_ITERATIONS. A store with fewer rounds than the default and no value here
+     *  makes an unknown name slower than a wrong password: 50 times on the ESP32 gateway, 6 s
+     *  in a task that has other work (HDLCGW BUGS.md B5). */
+    uint32_t dummy_iterations;
 } AuthUserStore;
 
 /** Random bytes for salts. `fill` returns 0 when all `len` bytes were written. */
@@ -138,6 +144,13 @@ bool auth_user_verify(const AuthUserStore *store, const char *name, const char *
  */
 bool auth_user_verify_get(const AuthUserStore *store, const char *name, const char *password,
                           AuthUser *out);
+
+/**
+ * @brief The PBKDF2 count the fake check for an unknown name uses.
+ * @param store The store, or NULL.
+ * @return store->dummy_iterations, or AUTH_DEFAULT_ITERATIONS when it is 0 or the store is NULL.
+ */
+uint32_t auth_user_dummy_iterations(const AuthUserStore *store);
 
 /** Results of auth_user_change_password() and auth_user_reset_password(). */
 #define AUTH_CHANGE_OK        0  /**< changed */

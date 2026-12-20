@@ -87,6 +87,12 @@ bool auth_user_verify(const AuthUserStore *store, const char *name, const char *
     return ok;
 }
 
+uint32_t auth_user_dummy_iterations(const AuthUserStore *store)
+{
+    return (store != NULL && store->dummy_iterations != 0u) ? store->dummy_iterations
+                                                             : AUTH_DEFAULT_ITERATIONS;
+}
+
 bool auth_user_verify_get(const AuthUserStore *store, const char *name, const char *password,
                           AuthUser *out)
 {
@@ -109,7 +115,7 @@ bool auth_user_verify_get(const AuthUserStore *store, const char *name, const ch
         /* Do the same work against a record that cannot match, so an unknown name takes as long
          * as a known one with a wrong password. */
         memset(&u, 0, sizeof u);
-        u.iterations = AUTH_DEFAULT_ITERATIONS;
+        u.iterations = auth_user_dummy_iterations(store);
         (void)auth_user_check(&u, password); /* result thrown away on purpose */
         auth_wipe(&u, sizeof u);
         return false;

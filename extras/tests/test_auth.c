@@ -222,6 +222,19 @@ static void verify_through_a_store(void)
     CHECK(!auth_user_verify(&store, "", "secret"));
 }
 
+/* The fake check for an unknown name must do the work the store's real records do: a store with
+ * a low count that left this at the default made an unknown name 50 times slower than a wrong
+ * password (HDLCGW BUGS.md B5). */
+static void dummy_check_uses_the_stores_count(void)
+{
+    const AuthUserStore plain = {NULL, lookup, NULL};
+    const AuthUserStore low = {NULL, lookup, NULL, 2000u};
+    CHECK_EQ(auth_user_dummy_iterations(NULL), AUTH_DEFAULT_ITERATIONS);
+    CHECK_EQ(auth_user_dummy_iterations(&plain), AUTH_DEFAULT_ITERATIONS); /* 0: the default */
+    CHECK_EQ(auth_user_dummy_iterations(&low), 2000u);
+    CHECK(!auth_user_verify(&low, "nobody", "secret"));  /* still answers no, and does not crash */
+}
+
 static void login_dialogue(void)
 {
     const AuthUserStore store = {NULL, lookup, NULL};
@@ -630,6 +643,7 @@ int main(void)
     equal_in_constant_time();
     user_records();
     verify_through_a_store();
+    dummy_check_uses_the_stores_count();
     login_dialogue();
     flags_field();
     verify_get_returns_the_record();
