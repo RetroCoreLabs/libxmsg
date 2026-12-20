@@ -139,9 +139,10 @@ void spi_rx_task_get_stats(spi_rx_task_stats *out)
 
 void spi_rx_task_print_dma(line_text_fn print)
 {
-    line_log_printf(print, "Slave byte counter: %u (not read on S3), DMA int raw 0x%08X, next descriptor %d\r\n",
-                    0u, (unsigned)g_hw->dma_int_raw.val,
-                    g_next_index);
+    line_log_printf(
+        print,
+        "Slave byte counter: %u (not read on S3), DMA int raw 0x%08X, next descriptor %d\r\n", 0u,
+        (unsigned)g_hw->dma_int_raw.val, g_next_index);
     /* 16 descriptors per line: owner letter (D = DMA, s = software) and the
      * buffer bytes. The ring is large; only the 64 descriptors around the
      * one the task expects next are shown. */

@@ -29,7 +29,8 @@
  * name. The transmit half uses the ESP-IDF SPI master driver, which is the
  * same code on both chips (S3 checked 2026-12-20: it builds; NOT yet run on
  * an S3 board). */
-#if defined(ARDUINO_ARCH_ESP32) && (defined(CONFIG_IDF_TARGET_ESP32S2) || defined(CONFIG_IDF_TARGET_ESP32S3))
+#if defined(ARDUINO_ARCH_ESP32) &&                                                                 \
+    (defined(CONFIG_IDF_TARGET_ESP32S2) || defined(CONFIG_IDF_TARGET_ESP32S3))
 
 #include <esp_heap_caps.h>
 #include "libhdlc/esp32s2/spi_tx_task.h"

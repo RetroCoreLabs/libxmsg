@@ -8,7 +8,8 @@
 #include <sdkconfig.h>
 #endif
 /* The ESP32-S2 line code only: everywhere else this file is empty. */
-#if defined(ARDUINO_ARCH_ESP32) && (defined(CONFIG_IDF_TARGET_ESP32S2) || defined(CONFIG_IDF_TARGET_ESP32S3))
+#if defined(ARDUINO_ARCH_ESP32) &&                                                                 \
+    (defined(CONFIG_IDF_TARGET_ESP32S2) || defined(CONFIG_IDF_TARGET_ESP32S3))
 
 #include "libhdlc/esp32s2/line_log.h"
 
