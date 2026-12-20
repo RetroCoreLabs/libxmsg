@@ -211,7 +211,7 @@ static void user_records(void)
 static void verify_through_a_store(void)
 {
     const AuthRandom rng = {NULL, fixed_salt};
-    const AuthUserStore store = {NULL, lookup, NULL};
+    const AuthUserStore store = {NULL, lookup, NULL, 0u};
     CHECK_EQ(auth_user_make(&s_users[0], "ronny", "secret", 10, &rng), 0);
     CHECK_EQ(auth_user_make(&s_users[1], "guest", "other", 10, &rng), 0);
     CHECK(auth_user_verify(&store, "ronny", "secret"));
@@ -227,17 +227,17 @@ static void verify_through_a_store(void)
  * password (HDLCGW BUGS.md B5). */
 static void dummy_check_uses_the_stores_count(void)
 {
-    const AuthUserStore plain = {NULL, lookup, NULL};
+    const AuthUserStore plain = {NULL, lookup, NULL, 0u};
     const AuthUserStore low = {NULL, lookup, NULL, 2000u};
     CHECK_EQ(auth_user_dummy_iterations(NULL), AUTH_DEFAULT_ITERATIONS);
     CHECK_EQ(auth_user_dummy_iterations(&plain), AUTH_DEFAULT_ITERATIONS); /* 0: the default */
     CHECK_EQ(auth_user_dummy_iterations(&low), 2000u);
-    CHECK(!auth_user_verify(&low, "nobody", "secret"));  /* still answers no, and does not crash */
+    CHECK(!auth_user_verify(&low, "nobody", "secret")); /* still answers no, and does not crash */
 }
 
 static void login_dialogue(void)
 {
-    const AuthUserStore store = {NULL, lookup, NULL};
+    const AuthUserStore store = {NULL, lookup, NULL, 0u};
     AuthLogin l;
     uint32_t now = 1000;
 
@@ -355,7 +355,7 @@ static void flags_field(void)
 static void verify_get_returns_the_record(void)
 {
     const AuthRandom rng = {NULL, fixed_salt};
-    const AuthUserStore store = {NULL, lookup, NULL};
+    const AuthUserStore store = {NULL, lookup, NULL, 0u};
     AuthUser got;
     CHECK_EQ(auth_user_make(&s_users[0], "ronny", "secret", 10, &rng), 0);
     s_users[0].level = AUTH_LEVEL_ADMIN;
@@ -455,8 +455,8 @@ static int save(void *ctx, const AuthUser *u)
 static void must_change_login(void)
 {
     const AuthRandom rng = {NULL, fixed_salt};
-    const AuthUserStore store = {NULL, lookup, save};
-    const AuthUserStore no_save = {NULL, lookup, NULL};
+    const AuthUserStore store = {NULL, lookup, save, 0u};
+    const AuthUserStore no_save = {NULL, lookup, NULL, 0u};
     AuthLogin l;
     AuthLogin start;
     const AuthUser *u;
@@ -594,7 +594,7 @@ static int failing_pbkdf2(void *ctx, const uint8_t *pw, size_t pw_len, const uin
 static void hash_port(void)
 {
     const AuthRandom rng = {NULL, fixed_salt};
-    const AuthUserStore store = {NULL, lookup, save};
+    const AuthUserStore store = {NULL, lookup, save, 0u};
     const AuthHashPort counting = {NULL, counting_pbkdf2};
     const AuthHashPort failing = {NULL, failing_pbkdf2};
     AuthUser u;

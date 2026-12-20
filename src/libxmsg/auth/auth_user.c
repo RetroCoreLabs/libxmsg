@@ -90,7 +90,7 @@ bool auth_user_verify(const AuthUserStore *store, const char *name, const char *
 uint32_t auth_user_dummy_iterations(const AuthUserStore *store)
 {
     return (store != NULL && store->dummy_iterations != 0u) ? store->dummy_iterations
-                                                             : AUTH_DEFAULT_ITERATIONS;
+                                                            : AUTH_DEFAULT_ITERATIONS;
 }
 
 bool auth_user_verify_get(const AuthUserStore *store, const char *name, const char *password,

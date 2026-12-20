@@ -891,7 +891,7 @@ static const char *s_iam_user = "TELNET";
 static char s_line_name[160]; /* the HDLC line, for INFO */
 static char s_banner[160];
 static uint32_t s_started_at;
-static const AuthUserStore s_store = {NULL, users_lookup, users_save};
+static const AuthUserStore s_store = {NULL, users_lookup, users_save, 0u};
 
 /* Asker callbacks. Text and echo come only from the node's input, so they may feed the console
  * at once. A state change can come from inside tad_asker_abort(), which the console's
