@@ -67,4 +67,18 @@ gap after 240 s was not measured and stays at 240 s (NOT VALIDATED). Test:
   through nd100-dis) for the code that fills the request frame, or stop on the write of the
   frame's id word in the card window and read the instructions before it.
 
+- 2026-12-20, three more boots of the same fresh image (first ids 04BD, 04AE, 048F), measured
+  through nd100x's debugger port:
+  - nowhere in main memory, outside the card's memory window, is there a copy of the request
+    header (`0B 02 0F 00`, searched byte by byte). ENNS0 does not build the header in its own
+    memory; it is written into the card's memory, by ENNS0 or by the card firmware (which one is
+    NOT KNOWN);
+  - the card's memory held one request frame per id (04BD to 04C1, one buffer each), so the
+    eleven sends of a burst go out from one buffer. That the card repeats them is NOT VALIDATED;
+  - in one boot the burst after 04C2 came 300 s later, not the 480 s a doubling gives. Seen once.
+- What did not work, so it is not tried again: arming write watches from the start (the machine
+  stopped during boot), register watches (nd100x refuses them), and a second debugger
+  connection to the same running nd100x (the first stays half-open and the second is never
+  served).
+
 Until that is read, the link keeps its own first id (the host's `local_link_id`).
