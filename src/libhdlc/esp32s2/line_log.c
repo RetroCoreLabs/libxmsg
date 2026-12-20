@@ -8,7 +8,7 @@
 #include <sdkconfig.h>
 #endif
 /* The ESP32-S2 line code only: everywhere else this file is empty. */
-#if defined(ARDUINO_ARCH_ESP32) && defined(CONFIG_IDF_TARGET_ESP32S2)
+#if defined(ARDUINO_ARCH_ESP32) && (defined(CONFIG_IDF_TARGET_ESP32S2) || defined(CONFIG_IDF_TARGET_ESP32S3))
 
 #include "libhdlc/esp32s2/line_log.h"
 
@@ -58,4 +58,4 @@ void line_log_printf(line_text_fn fn, const char *fmt, ...)
     va_end(ap);
 }
 
-#endif /* ESP32-S2 Arduino */
+#endif /* ESP32-S2 or S3 Arduino */

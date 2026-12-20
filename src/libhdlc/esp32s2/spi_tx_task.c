@@ -24,9 +24,12 @@
 #ifdef ESP_PLATFORM
 #include <sdkconfig.h>
 #endif
-/* ESP32-S2 under the Arduino core only (it programs the S2's SPI registers
- * and uses pinMode); everywhere else this file is empty. */
-#if defined(ARDUINO_ARCH_ESP32) && defined(CONFIG_IDF_TARGET_ESP32S2)
+/* ESP32-S2 and ESP32-S3 under the Arduino core only; everywhere else this file
+ * is empty. The folder is still called esp32s2 because the includes use that
+ * name. The transmit half uses the ESP-IDF SPI master driver, which is the
+ * same code on both chips (S3 checked 2026-12-20: it builds; NOT yet run on
+ * an S3 board). */
+#if defined(ARDUINO_ARCH_ESP32) && (defined(CONFIG_IDF_TARGET_ESP32S2) || defined(CONFIG_IDF_TARGET_ESP32S3))
 
 #include <esp_heap_caps.h>
 #include "libhdlc/esp32s2/spi_tx_task.h"
@@ -40,8 +43,11 @@
 #include "libhdlc/esp32s2/line_log.h"
 #include "libhdlc/hdlc.h"
 
-#define PIN_TX_CLOCK SCK  /* 7 */
-#define PIN_TX_DATA  MOSI /* 11 */
+/* Fixed GPIO numbers, the same on both chips. They used to be the board's SCK
+ * and MOSI names, which are 7 and 11 on the LOLIN S2 Mini but 12 and 11 on
+ * the LOLIN S3 Mini: 12 is the receive clock pin (spi_rx_task.c). */
+#define PIN_TX_CLOCK 7
+#define PIN_TX_DATA  11
 
 /* Bytes per DMA transaction: about CHUNK_MS of line time at the current bit
  * rate, between CHUNK_MIN and CHUNK_MAX, a multiple of 4. Two are queued, so
@@ -406,4 +412,4 @@ void spi_tx_task_run(void *params)
     }
 }
 
-#endif /* ESP32-S2 Arduino */
+#endif /* ESP32-S2 or S3 Arduino */
