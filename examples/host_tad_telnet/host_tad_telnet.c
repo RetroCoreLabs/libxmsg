@@ -813,7 +813,7 @@ static bool route_add(const char *name, size_t len, uint16_t number)
 }
 
 /* The console's resolve: a typed name to the TARGET system's number (tad_asker.h peer_node).
- * Never worked out from the name text. CONNECT arrives in upper case (term_cmd_parse). */
+ * Never worked out from the name text. CONNECT arrives in upper case (the console makes it so). */
 static int svc_resolve(void *ctx, const char *system, uint16_t *number)
 {
     char up[CONSOLE_SYSTEM_MAX + 1u];

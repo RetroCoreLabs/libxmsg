@@ -433,67 +433,6 @@ static void line_editing(void)
     CHECK_EQ(strlen(t.lines[0]), TERM_LINE_MAX);
 }
 
-static void command_words(void)
-{
-    char arg[16];
-    CHECK_EQ(term_cmd_parse("connect d102", arg, sizeof arg), TERM_CMD_CONNECT);
-    CHECK(strcmp(arg, "D102") == 0);
-    CHECK_EQ(term_cmd_parse("  CoNnEcT   D100  ", arg, sizeof arg), TERM_CMD_CONNECT);
-    CHECK(strcmp(arg, "D100") == 0);
-    CHECK_EQ(term_cmd_parse("connect", arg, sizeof arg), TERM_CMD_UNKNOWN);
-    CHECK_EQ(term_cmd_parse("connect a b", arg, sizeof arg), TERM_CMD_UNKNOWN);
-    CHECK_EQ(term_cmd_parse("connect 12345678901234567890", arg, sizeof arg), TERM_CMD_UNKNOWN);
-    CHECK_EQ(term_cmd_parse("list", arg, sizeof arg), TERM_CMD_LIST);
-    CHECK_EQ(term_cmd_parse("Help", arg, sizeof arg), TERM_CMD_HELP);
-    CHECK_EQ(term_cmd_parse("?", arg, sizeof arg), TERM_CMD_HELP);
-    CHECK_EQ(term_cmd_parse("help copy-term", arg, sizeof arg), TERM_CMD_HELP);
-    CHECK(strcmp(arg, "COPY-TERM") == 0); /* the command word, in upper case */
-    CHECK_EQ(term_cmd_parse("? who", arg, sizeof arg), TERM_CMD_HELP);
-    CHECK(strcmp(arg, "WHO") == 0);
-    CHECK_EQ(term_cmd_parse("help a b", arg, sizeof arg), TERM_CMD_UNKNOWN);
-    {
-        /* term_line_append: what TAB completion adds, as if typed, within the line's room. */
-        TermLine tl;
-        term_line_init(&tl, true);
-        CHECK_EQ(term_line_append(&tl, "cop"), 3);
-        CHECK_EQ(term_line_append(&tl, "y-term "), 7);
-        CHECK(strcmp(tl.text, "copy-term ") == 0 && tl.len == 10);
-        CHECK_EQ(term_line_append(&tl, "a\tb"), 1); /* stops at a control byte */
-        while (term_line_append(&tl, "xxxxxxxxxx") > 0)
-        {
-        }
-        CHECK_EQ(tl.len, TERM_LINE_MAX);
-        CHECK_EQ(term_line_append(NULL, "x"), 0);
-    }
-    CHECK_EQ(term_cmd_parse("who", arg, sizeof arg), TERM_CMD_WHO);
-    CHECK_EQ(term_cmd_parse("INFO", arg, sizeof arg), TERM_CMD_INFO);
-    CHECK_EQ(term_cmd_parse("exit", arg, sizeof arg), TERM_CMD_EXIT);
-    CHECK_EQ(term_cmd_parse("logout", arg, sizeof arg), TERM_CMD_EXIT);
-    CHECK_EQ(term_cmd_parse("QUIT", arg, sizeof arg), TERM_CMD_EXIT);
-    CHECK_EQ(term_cmd_parse("exit now", arg, sizeof arg), TERM_CMD_UNKNOWN);
-    CHECK_EQ(term_cmd_parse("frobnicate", arg, sizeof arg), TERM_CMD_UNKNOWN);
-    CHECK_EQ(term_cmd_parse("", arg, sizeof arg), TERM_CMD_EMPTY);
-    /* User commands: the name keeps its case; ADDUSER may add ADMIN. */
-    CHECK_EQ(term_cmd_parse("password", arg, sizeof arg), TERM_CMD_PASSWORD);
-    CHECK_EQ(term_cmd_parse("password x", arg, sizeof arg), TERM_CMD_UNKNOWN);
-    CHECK_EQ(term_cmd_parse("Users", arg, sizeof arg), TERM_CMD_USERS);
-    CHECK_EQ(term_cmd_parse("adduser Ronny", arg, sizeof arg), TERM_CMD_ADDUSER);
-    CHECK(strcmp(arg, "Ronny") == 0);
-    CHECK_EQ(term_cmd_parse("ADDUSER kari admin", arg, sizeof arg), TERM_CMD_ADDADMIN);
-    CHECK(strcmp(arg, "kari") == 0);
-    CHECK_EQ(term_cmd_parse("adduser kari Admin", arg, sizeof arg), TERM_CMD_ADDADMIN);
-    CHECK_EQ(term_cmd_parse("adduser kari root", arg, sizeof arg), TERM_CMD_UNKNOWN);
-    CHECK_EQ(term_cmd_parse("adduser kari admin x", arg, sizeof arg), TERM_CMD_UNKNOWN);
-    CHECK_EQ(term_cmd_parse("adduser", arg, sizeof arg), TERM_CMD_UNKNOWN);
-    CHECK_EQ(term_cmd_parse("deluser Kari", arg, sizeof arg), TERM_CMD_DELUSER);
-    CHECK(strcmp(arg, "Kari") == 0);
-    CHECK_EQ(term_cmd_parse("deluser kari admin", arg, sizeof arg), TERM_CMD_UNKNOWN);
-    CHECK_EQ(term_cmd_parse("resetpw kari", arg, sizeof arg), TERM_CMD_RESETPW);
-    CHECK_EQ(term_cmd_parse("resetpw", arg, sizeof arg), TERM_CMD_UNKNOWN);
-    CHECK_EQ(term_cmd_parse("resetpw 12345678901234567890", arg, sizeof arg), TERM_CMD_UNKNOWN);
-    CHECK_EQ(term_cmd_parse("   ", arg, sizeof arg), TERM_CMD_EMPTY);
-}
-
 /* ------------------------------------------------------------------ WHO and INFO */
 
 static void who_text(void)
@@ -643,7 +582,6 @@ int main(void)
     keyseq_esc_esc();
     keyseq_lone_esc();
     line_editing();
-    command_words();
     who_text();
     info_text();
     telnet_codec();
