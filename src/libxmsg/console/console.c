@@ -484,6 +484,9 @@ static void start(ConsoleSession *s, const ConsoleLine *line, uint32_t now_ms)
 /* Host                                                                                       */
 /* ------------------------------------------------------------------------------------------ */
 
+/* The core's command rows; they are at the end of the commands, below. */
+static const CliTable CORE_TABLE;
+
 void console_config_default(ConsoleConfig *cfg)
 {
     if (cfg == NULL)
@@ -520,7 +523,23 @@ int console_host_init(ConsoleHost *h, const ConsoleConfig *cfg, ConsoleSession *
         sessions[i].host = h;
         sessions[i].place = (int)i;
     }
+    cli_set_init(&h->commands, (cfg->help_title != NULL) ? cfg->help_title : "Console",
+                 cfg->help_footer, cfg->local_name);
+    cli_set_add(&h->commands, &h->core_node, &CORE_TABLE);
     return 0;
+}
+
+void console_host_add_commands(ConsoleHost *h, CliNode *node, const CliTable *table)
+{
+    if (h != NULL)
+    {
+        cli_set_add(&h->commands, node, table);
+    }
+}
+
+bool console_session_full_view(const ConsoleSession *s)
+{
+    return s != NULL && s->full_view;
 }
 
 ConsoleSession *console_host_open_at(ConsoleHost *h, int place, const ConsoleLine *line,
@@ -691,69 +710,24 @@ void console_host_poll(ConsoleHost *h, uint32_t now_ms)
 /* Commands                                                                                   */
 /* ------------------------------------------------------------------------------------------ */
 
-/* The core's own commands, for HELP and TAB. Running them is prompt_line()'s switch. */
-static const ConsoleCommandInfo CORE_COMMANDS[] = {
-    {"CONNECT", AUTH_LEVEL_USER, "connect to a SINTRAN system",
-     "CONNECT <system>   connect to a SINTRAN system, e.g. CONNECT D102\r\n"
-     "In the session, ESC alone breaks the running program. Log out of SINTRAN to\r\n"
-     "come back here.\r\n"},
-    {"LIST", AUTH_LEVEL_USER, "the routing table of the host we are linked to",
-     "LIST               the systems the host we are linked to can reach\r\n"},
-    {"NAMES", AUTH_LEVEL_USER, "the system names and named ports a host knows",
-     "NAMES              the names the host we are linked to knows\r\n"
-     "NAMES <system>     the names that system knows, e.g. NAMES D102\r\n"},
-    {"WHO", AUTH_LEVEL_USER, "the users on this bridge", NULL},
-    {"INFO", AUTH_LEVEL_USER, "the link to the SINTRAN machine", NULL},
-    {"PASSWORD", AUTH_LEVEL_USER, "change your password", NULL},
-    {"HELP", AUTH_LEVEL_USER, "the commands; HELP <command> tells more",
-     "HELP               one line per command\r\n"
-     "HELP <command>     more about one command, e.g. HELP CONNECT\r\n"
-     "TAB completes a command word; TAB again lists the choices.\r\n"},
-    {"EXIT", AUTH_LEVEL_USER, "close the connection (also LOGOUT, QUIT)", NULL},
-    {"LOGOUT", AUTH_LEVEL_USER, NULL,
-     "LOGOUT             close the connection, the same as EXIT\r\n"},
-    {"QUIT", AUTH_LEVEL_USER, NULL,
-     "QUIT               close the connection, the same as EXIT\r\n"},
-    {"USERS", AUTH_LEVEL_ADMIN, "the users (admin)", NULL},
-    {"ADDUSER", AUTH_LEVEL_ADMIN, "add a user (admin)",
-     "ADDUSER <name>        add a user; the password is set at the first login\r\n"
-     "ADDUSER <name> ADMIN  add an admin\r\n"},
-    {"DELUSER", AUTH_LEVEL_ADMIN, "delete a user (admin)", "DELUSER <name>     delete a user\r\n"},
-    {"RESETPW", AUTH_LEVEL_ADMIN, "set a new password, changed at login (admin)",
-     "RESETPW <name>     set a new password, which the user must change at the next login\r\n"},
-};
-
-#define CORE_COMMAND_COUNT (sizeof CORE_COMMANDS / sizeof CORE_COMMANDS[0])
-
-/* Entry `i` of the core table followed by the application's, or NULL past the end or when the
- * user's level does not see it. */
-static const ConsoleCommandInfo *command_at(const ConsoleSession *s, size_t i)
+/* Who asks, for the command engine (cli/cli.h): the session's level, whether its line is the
+ * local console (a line trusted as admin without a login is the cable on the machine itself),
+ * and its view. The engine's text comes back through say(), so the 7-bit rule holds for it. */
+static void call_print(void *ctx, const char *text)
 {
-    const ConsoleServices *sv = &s->host->cfg.services;
-    const ConsoleCommandInfo *c;
-    if (i < CORE_COMMAND_COUNT)
-    {
-        c = &CORE_COMMANDS[i];
-    }
-    else if (sv->commands != NULL && i - CORE_COMMAND_COUNT < sv->command_count)
-    {
-        c = &sv->commands[i - CORE_COMMAND_COUNT];
-    }
-    else
-    {
-        return NULL;
-    }
-    if (c->name == NULL || c->level > s->level)
-    {
-        return NULL;
-    }
-    return c;
+    say((ConsoleSession *)ctx, text);
 }
 
-static size_t command_total(const ConsoleSession *s)
+static CliCall session_call(ConsoleSession *s)
 {
-    const ConsoleServices *sv = &s->host->cfg.services;
-    return CORE_COMMAND_COUNT + ((sv->commands != NULL) ? sv->command_count : 0u);
+    CliCall call;
+    call.set = &s->host->commands;
+    call.ctx = s;
+    call.print = call_print;
+    call.rights = (uint8_t)(((s->level == AUTH_LEVEL_ADMIN) ? CLI_CALL_ADMIN : 0u) |
+                            (line_is(s, CONSOLE_LINE_TRUSTED_ADMIN) ? CLI_CALL_LOCAL : 0u) |
+                            (s->full_view ? CLI_CALL_FULL : 0u));
+    return call;
 }
 
 /* Whether `name` starts with the first `n` bytes of `prefix`, letters compared without case. */
@@ -783,108 +757,6 @@ static bool starts_with(const char *name, const char *prefix, size_t n)
     return true;
 }
 
-/* HELP: one line per command the user's level sees, then the older help_user/help_admin text. */
-static void help_list(ConsoleSession *s)
-{
-    const ConsoleServices *sv = &s->host->cfg.services;
-    size_t total = command_total(s);
-    int width = 8;
-    for (size_t i = 0; i < total; i++)
-    {
-        const ConsoleCommandInfo *c = command_at(s, i);
-        if (c != NULL && c->summary != NULL && (int)strlen(c->name) > width)
-        {
-            width = (int)strlen(c->name);
-        }
-    }
-    if (width > 20)
-    {
-        width = 20; /* a longer name just pushes its own summary out */
-    }
-    for (size_t i = 0; i < total; i++)
-    {
-        const ConsoleCommandInfo *c = command_at(s, i);
-        if (c != NULL && c->summary != NULL)
-        {
-            sayf(s, "%-*s  %s\r\n", width, c->name, c->summary);
-        }
-    }
-    if (sv->help_user != NULL)
-    {
-        say(s, sv->help_user);
-    }
-    if (s->level == AUTH_LEVEL_ADMIN && sv->help_admin != NULL)
-    {
-        say(s, sv->help_admin);
-    }
-    say(s, "HELP <command> tells more about one command.\r\n");
-}
-
-/* HELP <word>: the command named exactly, or the one command the word starts. A command the
- * user's level does not see is "no such command", the same as one that does not exist. */
-static void help_detail(ConsoleSession *s, const char *word)
-{
-    size_t total = command_total(s);
-    size_t n = strlen(word);
-    const ConsoleCommandInfo *found = NULL;
-    int matches = 0;
-    for (size_t i = 0; i < total; i++)
-    {
-        const ConsoleCommandInfo *c = command_at(s, i);
-        if (c == NULL || !starts_with(c->name, word, n))
-        {
-            continue;
-        }
-        if (c->name[n] == '\0')
-        {
-            found = c; /* an exact name wins over longer names it starts */
-            matches = 1;
-            break;
-        }
-        found = c;
-        matches++;
-    }
-    if (matches == 0)
-    {
-        sayf(s, "no such command: %s; HELP lists them\r\n", word);
-        return;
-    }
-    if (matches > 1)
-    {
-        sayf(s, "%s is more than one command:", word);
-        for (size_t i = 0; i < total; i++)
-        {
-            const ConsoleCommandInfo *c = command_at(s, i);
-            if (c != NULL && starts_with(c->name, word, n))
-            {
-                sayf(s, " %s", c->name);
-            }
-        }
-        say(s, "\r\n");
-        return;
-    }
-    if (found->detail != NULL)
-    {
-        say(s, found->detail);
-    }
-    else
-    {
-        sayf(s, "%-18s %s\r\n", found->name, (found->summary != NULL) ? found->summary : "");
-    }
-}
-
-static void cmd_help(ConsoleSession *s, const char *arg)
-{
-    if (arg[0] == '\0')
-    {
-        help_list(s);
-    }
-    else
-    {
-        help_detail(s, arg);
-    }
-}
-
 /* TAB at the prompt: complete the command word. A unique match is finished and followed by a
  * space; several are completed as far as they agree; when nothing can be added, the matches
  * are listed and the line is drawn again. Only the first word is completed. Not on a line
@@ -895,8 +767,10 @@ static void complete_word(ConsoleSession *s)
     const char *text = s->edit.text;
     size_t lead = 0;
     size_t n;
-    size_t total = command_total(s);
-    const ConsoleCommandInfo *first = NULL;
+    CliCall call = session_call(s);
+    CliIter it = {0};
+    const CliCommand *c;
+    const CliCommand *first = NULL;
     size_t common = 0;
     int matches = 0;
     bool lower = false;
@@ -912,10 +786,9 @@ static void complete_word(ConsoleSession *s)
         return; /* past the command word */
     }
     n = strlen(text + lead);
-    for (size_t i = 0; i < total; i++)
+    while ((c = cli_iter_next(&call, &it)) != NULL)
     {
-        const ConsoleCommandInfo *c = command_at(s, i);
-        if (c == NULL || !starts_with(c->name, text + lead, n))
+        if (!starts_with(c->name, text + lead, n))
         {
             continue;
         }
@@ -949,8 +822,8 @@ static void complete_word(ConsoleSession *s)
     added = 0;
     for (size_t i = n; i < common && added < TERM_LINE_MAX; i++)
     {
-        char c = first->name[i];
-        add[added++] = (lower && c >= 'A' && c <= 'Z') ? (char)(c - 'A' + 'a') : c;
+        char ch = first->name[i];
+        add[added++] = (lower && ch >= 'A' && ch <= 'Z') ? (char)(ch - 'A' + 'a') : ch;
     }
     if (matches == 1 && added < TERM_LINE_MAX)
     {
@@ -968,10 +841,10 @@ static void complete_word(ConsoleSession *s)
         return;
     }
     say(s, "\r\n");
-    for (size_t i = 0; i < total; i++)
+    memset(&it, 0, sizeof it);
+    while ((c = cli_iter_next(&call, &it)) != NULL)
     {
-        const ConsoleCommandInfo *c = command_at(s, i);
-        if (c != NULL && starts_with(c->name, text + lead, n))
+        if (starts_with(c->name, text + lead, n))
         {
             sayf(s, "%s  ", c->name);
         }
@@ -1311,16 +1184,6 @@ static void passwd_line(ConsoleSession *s, const char *text, uint32_t now_ms)
     }
 }
 
-static bool admin_only(ConsoleSession *s)
-{
-    if (s->level == AUTH_LEVEL_ADMIN)
-    {
-        return true;
-    }
-    say(s, "not allowed\r\n");
-    return false;
-}
-
 static void cmd_password(ConsoleSession *s)
 {
     if (s->login.state == AUTH_LOGIN_DONE && auth_login_change_begin(&s->login) == 0)
@@ -1334,33 +1197,6 @@ static void cmd_password(ConsoleSession *s)
         return;
     }
     sayf(s, "%s\r\n", auth_login_note_text(auth_login_take_note(&s->login)));
-}
-
-/* The admin commands. */
-static void cmd_admin(ConsoleSession *s, TermCmd cmd, const char *arg)
-{
-    if (!admin_only(s))
-    {
-        return;
-    }
-    switch (cmd)
-    {
-    case TERM_CMD_USERS:
-        cmd_users(s);
-        break;
-    case TERM_CMD_ADDUSER:
-        cmd_setpw_begin(s, arg, true, AUTH_LEVEL_USER);
-        break;
-    case TERM_CMD_ADDADMIN:
-        cmd_setpw_begin(s, arg, true, AUTH_LEVEL_ADMIN);
-        break;
-    case TERM_CMD_DELUSER:
-        cmd_deluser(s, arg);
-        break;
-    default: /* TERM_CMD_RESETPW */
-        cmd_setpw_begin(s, arg, false, AUTH_LEVEL_USER);
-        break;
-    }
 }
 
 /* Returns true when the prompt comes back from console_names_done(). */
@@ -1435,12 +1271,330 @@ static void app_cancel(ConsoleSession *s)
     show_prompt(s);
 }
 
-/* One line typed at the prompt. */
-/* size exemption: command table */
+/* ------------------------------------------------------------------------------------------ */
+/* The core's commands, as rows for the command engine (cli/cli.h)                             */
+/* ------------------------------------------------------------------------------------------ */
+
+/* The words after a command. Up to two are read: the first into `a` (made upper case when
+ * `upper`), the second into `b` in upper case. Returns how many words there are (3 for three or
+ * more), or -1 when one of the two does not fit. */
+static int take_words(const char *args, char *a, size_t acap, bool upper, char *b, size_t bcap)
+{
+    int count = 0;
+    a[0] = '\0';
+    b[0] = '\0';
+    while (args != NULL && *args != '\0')
+    {
+        size_t len = 0;
+        char *to = (count == 0) ? a : b;
+        size_t cap = (count == 0) ? acap : bcap;
+        bool up = (count == 0) ? upper : true;
+        while (*args == ' ')
+        {
+            args++;
+        }
+        if (*args == '\0')
+        {
+            break;
+        }
+        while (args[len] != '\0' && args[len] != ' ')
+        {
+            len++;
+        }
+        if (count >= 2)
+        {
+            return 3;
+        }
+        if (len >= cap)
+        {
+            return -1;
+        }
+        for (size_t i = 0; i < len; i++)
+        {
+            char ch = args[i];
+            to[i] = (up && ch >= 'a' && ch <= 'z') ? (char)(ch - 'a' + 'A') : ch;
+        }
+        to[len] = '\0';
+        args += len;
+        count++;
+    }
+    return count;
+}
+
+/* A command that takes no words got some: say so. Returns true when the line is fine. */
+static bool no_words(ConsoleSession *s, const char *args, const char *name)
+{
+    char a[2];
+    char b[2];
+    if (take_words(args, a, sizeof a, false, b, sizeof b) == 0)
+    {
+        return true;
+    }
+    sayf(s, "%s takes no words after it; HELP %s tells more\r\n", name, name);
+    return false;
+}
+
+static void row_connect(const CliCall *call, const char *args)
+{
+    ConsoleSession *s = (ConsoleSession *)call->ctx;
+    ConsoleHost *h = s->host;
+    char system[CONSOLE_SYSTEM_MAX + 1u];
+    char extra[2];
+    int words = take_words(args, system, sizeof system, true, extra, sizeof extra);
+    if (words < 0)
+    {
+        say(s, "that system name is too long\r\n");
+        return;
+    }
+    if (words != 1)
+    {
+        say(s, "CONNECT <system>, for example CONNECT D102\r\n");
+        return;
+    }
+    if (onward_start(s, system, h->cmd_now_ms))
+    {
+        h->cmd_hold_prompt = true; /* no prompt: the host's banner comes */
+        return;
+    }
+    s->phase = CONSOLE_PH_PROMPT;
+}
+
+static void row_list(const CliCall *call, const char *args)
+{
+    ConsoleSession *s = (ConsoleSession *)call->ctx;
+    if (no_words(s, args, "LIST") && cmd_list(s))
+    {
+        s->host->cmd_hold_prompt = true; /* the prompt comes back when the walk ends */
+    }
+}
+
+static void row_names(const CliCall *call, const char *args)
+{
+    ConsoleSession *s = (ConsoleSession *)call->ctx;
+    char system[CONSOLE_SYSTEM_MAX + 1u];
+    char extra[2];
+    int words = take_words(args, system, sizeof system, true, extra, sizeof extra);
+    if (words < 0 || words > 1)
+    {
+        say(s, "NAMES, or NAMES <system>, for example NAMES D102\r\n");
+        return;
+    }
+    if (cmd_names(s, system))
+    {
+        s->host->cmd_hold_prompt = true; /* the prompt comes back when the walk ends */
+    }
+}
+
+static void row_who(const CliCall *call, const char *args)
+{
+    ConsoleSession *s = (ConsoleSession *)call->ctx;
+    if (no_words(s, args, "WHO"))
+    {
+        cmd_who(s, s->host->cmd_now_ms);
+    }
+}
+
+static void row_info(const CliCall *call, const char *args)
+{
+    ConsoleSession *s = (ConsoleSession *)call->ctx;
+    if (no_words(s, args, "INFO"))
+    {
+        cmd_info(s);
+    }
+}
+
+static void row_password(const CliCall *call, const char *args)
+{
+    ConsoleSession *s = (ConsoleSession *)call->ctx;
+    if (no_words(s, args, "PASSWORD"))
+    {
+        cmd_password(s);
+    }
+}
+
+/* HELP: the engine writes it from the rows; the application's older free text (help_user,
+ * help_admin) follows the plain list. */
+static void row_help(const CliCall *call, const char *args)
+{
+    ConsoleSession *s = (ConsoleSession *)call->ctx;
+    const ConsoleServices *sv = &s->host->cfg.services;
+    cli_help(call, args);
+    if (args != NULL)
+    {
+        return;
+    }
+    if (sv->help_user != NULL)
+    {
+        say(s, sv->help_user);
+    }
+    if (s->level == AUTH_LEVEL_ADMIN && sv->help_admin != NULL)
+    {
+        say(s, sv->help_admin);
+    }
+}
+
+/* ADVANCED: this user's view, until the line closes. It is not stored on purpose: the next
+ * person at the console starts with the short list again. */
+static void row_advanced(const CliCall *call, const char *args)
+{
+    ConsoleSession *s = (ConsoleSession *)call->ctx;
+    int on = cli_on_off(args);
+    if (on == -2)
+    {
+        say(s, "ADVANCED ON or ADVANCED OFF; ADVANCED alone shows the view\r\n");
+        return;
+    }
+    if (on >= 0)
+    {
+        s->full_view = (on == 1);
+    }
+    say(s, s->full_view ? "View: full. HELP lists every command. ADVANCED OFF goes back.\r\n"
+                        : "View: short. Every command works; HELP ALL lists them, ADVANCED ON "
+                          "shows them by default.\r\n");
+}
+
+static void row_exit(const CliCall *call, const char *args)
+{
+    ConsoleSession *s = (ConsoleSession *)call->ctx;
+    if (!no_words(s, args, "EXIT"))
+    {
+        return;
+    }
+    s->host->cmd_hold_prompt = true; /* set first: close_line() wipes the session */
+    say(s, "bye\r\n");
+    close_line(s, CONSOLE_CLOSE_EXIT);
+}
+
+static void row_users(const CliCall *call, const char *args)
+{
+    ConsoleSession *s = (ConsoleSession *)call->ctx;
+    if (no_words(s, args, "USERS"))
+    {
+        cmd_users(s);
+    }
+}
+
+/* ADDUSER <name> [ADMIN]. The name keeps its case: user names are matched exactly. */
+static void row_adduser(const CliCall *call, const char *args)
+{
+    ConsoleSession *s = (ConsoleSession *)call->ctx;
+    char name[AUTH_NAME_MAX + 1u];
+    char extra[8];
+    int words = take_words(args, name, sizeof name, false, extra, sizeof extra);
+    if (words == 1)
+    {
+        cmd_setpw_begin(s, name, true, AUTH_LEVEL_USER);
+    }
+    else if (words == 2 && strcmp(extra, "ADMIN") == 0)
+    {
+        cmd_setpw_begin(s, name, true, AUTH_LEVEL_ADMIN);
+    }
+    else
+    {
+        sayf(s, "ADDUSER <name>, or ADDUSER <name> ADMIN; a name is at most %u characters\r\n",
+             (unsigned)AUTH_NAME_MAX);
+    }
+}
+
+/* The one user name DELUSER and RESETPW take. Returns true with `name` filled. */
+static bool one_user_name(ConsoleSession *s, const char *args, const char *command, char *name,
+                          size_t cap)
+{
+    char extra[2];
+    if (take_words(args, name, cap, false, extra, sizeof extra) == 1)
+    {
+        return true;
+    }
+    sayf(s, "%s <name>; a name is at most %u characters\r\n", command, (unsigned)AUTH_NAME_MAX);
+    return false;
+}
+
+static void row_deluser(const CliCall *call, const char *args)
+{
+    ConsoleSession *s = (ConsoleSession *)call->ctx;
+    char name[AUTH_NAME_MAX + 1u];
+    if (one_user_name(s, args, "DELUSER", name, sizeof name))
+    {
+        cmd_deluser(s, name);
+    }
+}
+
+static void row_resetpw(const CliCall *call, const char *args)
+{
+    ConsoleSession *s = (ConsoleSession *)call->ctx;
+    char name[AUTH_NAME_MAX + 1u];
+    if (one_user_name(s, args, "RESETPW", name, sizeof name))
+    {
+        cmd_setpw_begin(s, name, false, AUTH_LEVEL_USER);
+    }
+}
+
+enum
+{
+    GROUP_SESSIONS = 0,
+    GROUP_CONSOLE,
+    GROUP_USERS
+};
+
+static const char *const CORE_GROUPS[] = {"Sessions and systems", "This console", "Users", NULL};
+
+/* The core's own commands. One row each: the engine finds the row a line names, writes HELP,
+ * HELP <command> and <command> ? from it, completes it for TAB, and runs its function. The
+ * application's tables follow this one in the list (console_host_add_commands), so a command
+ * here wins over one of the same name there. */
+static const CliCommand CORE_COMMANDS[] = {
+    {"CONNECT", GROUP_SESSIONS, CLI_SHORT, "<system>", "Connect to a SINTRAN system",
+     "Example: CONNECT D102\n"
+     "In the session, ESC alone breaks the running program. Log out of SINTRAN to\n"
+     "come back here.",
+     row_connect, NULL, NULL},
+    {"LIST", GROUP_SESSIONS, CLI_SHORT, "", "The systems the host we are linked to can reach", NULL,
+     row_list, NULL, NULL},
+    {"NAMES", GROUP_SESSIONS, 0, "[<system>]", "The system names and named ports a host knows",
+     "NAMES alone asks the host we are linked to.\nExample: NAMES D102", row_names, NULL, NULL},
+    {"WHO", GROUP_SESSIONS, CLI_SHORT, "", "The users on this bridge", NULL, row_who, NULL, NULL},
+    {"INFO", GROUP_CONSOLE, CLI_SHORT, "", "The link to the SINTRAN machine", NULL, row_info, NULL,
+     NULL},
+    {"HELP", GROUP_CONSOLE, CLI_SHORT, "[ALL|<command>]",
+     "The commands; HELP <command> or <command> ? explains one",
+     "HELP ALL lists every command under headings.\n"
+     "A command can be shortened to a start that fits no other: CONN D102.\n"
+     "TAB completes a command word; TAB again lists the choices.",
+     row_help, NULL, NULL},
+    {"ADVANCED", GROUP_CONSOLE, CLI_SHORT, "[ON|OFF]", "Full view: plain HELP lists every command",
+     "The view is yours and lasts until you leave. Every command works in both views.",
+     row_advanced, NULL, NULL},
+    {"PASSWORD", GROUP_CONSOLE, 0, "", "Change your password", NULL, row_password, NULL, NULL},
+    {"EXIT", GROUP_CONSOLE, CLI_SHORT, "", "Close the connection (also LOGOUT, QUIT)", NULL,
+     row_exit, NULL, NULL},
+    {"LOGOUT", GROUP_CONSOLE, CLI_ALIAS, "", "Close the connection, the same as EXIT", NULL,
+     row_exit, NULL, NULL},
+    {"QUIT", GROUP_CONSOLE, CLI_ALIAS, "", "Close the connection, the same as EXIT", NULL, row_exit,
+     NULL, NULL},
+    {"USERS", GROUP_USERS, CLI_ADMIN, "", "The users and their levels", NULL, row_users, NULL,
+     NULL},
+    {"ADDUSER", GROUP_USERS, CLI_ADMIN, "<name> [ADMIN]", "Add a user",
+     "The password is typed next, and the user must change it at the first login.\n"
+     "ADDUSER <name> ADMIN adds an administrator.",
+     row_adduser, NULL, NULL},
+    {"DELUSER", GROUP_USERS, CLI_ADMIN | CLI_EXACT, "<name>", "Delete a user", NULL, row_deluser,
+     NULL, NULL},
+    {"RESETPW", GROUP_USERS, CLI_ADMIN | CLI_EXACT, "<name>",
+     "Set a new password, which the user must change at the next login", NULL, row_resetpw, NULL,
+     NULL},
+    CLI_END};
+
+static const CliTable CORE_TABLE = {CORE_COMMANDS, CORE_GROUPS, false};
+
+/* One line typed at the prompt: the command engine finds its row and this function runs it,
+ * or hands it to the application (ConsoleServices.command) when the row is the application's
+ * to run, or when no row fits and the application may still know the line. */
 static void prompt_line(ConsoleSession *s, const char *text, uint32_t now_ms)
 {
-    char arg[AUTH_NAME_MAX + 1u];
-    TermCmd cmd = term_cmd_parse(text, arg, sizeof arg);
+    ConsoleHost *h = s->host;
+    CliCall call = session_call(s);
+    CliMatch match;
+    CliStatus st;
     if (s->listing)
     {
         say(s, s->listing_names ? "NAMES is still running\r\n" : "LIST is still running\r\n");
@@ -1451,71 +1605,31 @@ static void prompt_line(ConsoleSession *s, const char *text, uint32_t now_ms)
         say(s, "the command is still running; the escape key stops it\r\n");
         return;
     }
-    switch (cmd)
+    h->cmd_hold_prompt = false;
+    h->cmd_now_ms = now_ms;
+    st = cli_resolve(&call, text, &match);
+    if (st == CLI_FOUND && !cli_invoke(&call, &match))
     {
-    case TERM_CMD_EMPTY:
-        break;
-    case TERM_CMD_CONNECT:
-        if (strlen(arg) > CONSOLE_SYSTEM_MAX)
+        /* The application's to run. It gets the command's words in full ("CLOCK OFF" for a
+         * typed "clo off"), so it never has to know the short forms the engine accepts. */
+        char full[TERM_LINE_MAX + 48u];
+        bool sub = (match.row != match.command);
+        (void)snprintf(full, sizeof full, "%s%s%s%s%s", match.command->name, sub ? " " : "",
+                       sub ? match.row->name : "", (match.args != NULL) ? " " : "",
+                       (match.args != NULL) ? match.args : "");
+        if (!app_command(s, full))
         {
-            say(s, "that system name is too long\r\n");
-            break;
+            say(s, "that command is not available here\r\n"); /* a row nobody runs */
         }
-        if (onward_start(s, arg, now_ms))
-        {
-            return; /* no prompt: the host's banner comes */
-        }
-        s->phase = CONSOLE_PH_PROMPT;
-        break;
-    case TERM_CMD_LIST:
-        if (cmd_list(s))
-        {
-            return; /* the prompt comes back when the walk ends */
-        }
-        break;
-    case TERM_CMD_NAMES:
-        if (cmd_names(s, arg))
-        {
-            return; /* the prompt comes back when the walk ends */
-        }
-        break;
-    case TERM_CMD_WHO:
-        cmd_who(s, now_ms);
-        break;
-    case TERM_CMD_INFO:
-        cmd_info(s);
-        break;
-    case TERM_CMD_HELP:
-        cmd_help(s, arg);
-        break;
-    case TERM_CMD_EXIT:
-        say(s, "bye\r\n");
-        close_line(s, CONSOLE_CLOSE_EXIT);
-        return;
-    case TERM_CMD_PASSWORD:
-        cmd_password(s);
-        break;
-    case TERM_CMD_USERS:
-        /* fall through */
-    case TERM_CMD_ADDUSER:
-        /* fall through */
-    case TERM_CMD_ADDADMIN:
-        /* fall through */
-    case TERM_CMD_DELUSER:
-        /* fall through */
-    case TERM_CMD_RESETPW:
-        cmd_admin(s, cmd, arg);
-        break;
-    default:
-        if (!app_command(s, text))
-        {
-            say(s, "unknown command; HELP lists them\r\n");
-        }
-        else if (s->app_pending)
-        {
-            return; /* the prompt comes back with console_command_done() */
-        }
-        break;
+    }
+    else if (st == CLI_UNKNOWN && !app_command(s, text))
+    {
+        cli_unknown(&call, text);
+    }
+    /* The host's flag is read first: a handler that closed the line (EXIT) has wiped `s`. */
+    if (h->cmd_hold_prompt || s->app_pending)
+    {
+        return; /* the prompt comes back later: a session, a walk, console_command_done() */
     }
     show_prompt(s);
 }

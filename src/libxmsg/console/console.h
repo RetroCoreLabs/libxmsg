@@ -67,6 +67,7 @@
 #include "libxmsg/auth/auth_user.h"
 #include "libxmsg/term/term_escape.h"
 #include "libxmsg/term/term_keyseq.h"
+#include "libxmsg/cli/cli.h"
 #include "libxmsg/term/term_line.h"
 #include "libxmsg/term/term_report.h"
 #include "libxmsg/xrout/xrout_name.h"
@@ -136,21 +137,6 @@ typedef enum ConsoleOnward
     CONSOLE_ONWARD_FAILED
 } ConsoleOnward;
 
-/** One command, for HELP and for TAB completion of the command word. The core keeps a table
- *  of its own commands (CONNECT, LIST, ...); the application gives its table in
- *  ConsoleServices.commands. Running a command does not go through this table: the core's
- *  commands are its own, the application's go to ConsoleServices.command. */
-typedef struct ConsoleCommandInfo
-{
-    const char *name;    /**< the command word, upper case: "COPY-TERM" */
-    AuthLevel level;     /**< the lowest level that sees it in HELP and TAB: AUTH_LEVEL_USER or
-                              AUTH_LEVEL_ADMIN (the application still checks the level itself) */
-    const char *summary; /**< a few words for the plain HELP list, no CR LF. NULL: not listed,
-                              but HELP <name> and TAB still know it (an alias such as QUIT) */
-    const char *detail;  /**< what HELP <name> prints: lines ended by CR LF, with the usage and
-                              examples. NULL: HELP <name> prints the name and the summary */
-} ConsoleCommandInfo;
-
 /** What the core needs from the XMSG node, by place. Every call may be marshalled to the task
  *  that owns the node; every answer comes back through a feed call. */
 typedef struct ConsoleServices
@@ -201,8 +187,12 @@ typedef struct ConsoleServices
     /** More INFO lines of the application's own (CR LF ended), after the link facts. May be
      *  NULL. Returns the length written. */
     int (*info_more)(void *ctx, char *buf, size_t cap);
-    /** The application's own commands. Called for a prompt line the core does not know, before
-     *  "unknown command", with the line as typed and the user's level. Returns:
+    /** The application's own way to run a line. Called with the line as typed and the user's
+     *  level in two cases: the command engine found a row that is the application's to run (a
+     *  row with no function, or a row of a table marked `posted`, cli/cli.h; the engine has
+     *  already checked the rights its row asks for, and the line holds the command's words in
+     *  full, "CLOCK OFF" for a typed "clo off"), or no row fits at all, before "Unknown
+     *  command" (an answer to a question the application asked, such as a number). Returns:
      *   1  the line was the application's and is finished: `out` holds the text to print,
      *      zero-terminated, each line ended by CR LF; the core applies the 7-bit rule and
      *      shows the prompt after it;
@@ -212,8 +202,8 @@ typedef struct ConsoleServices
      *      While it runs, a typed line is answered "the command is still running", and the
      *      escape key (TAD ESCA, or an ESC byte on a line without CONSOLE_LINE_ESCAPE_MSG)
      *      stops it: the core calls command_cancel, prints "<cancelled>" and the prompt;
-     *   0  the line is not the application's (the core says "unknown command").
-     *  The application checks the level itself. NULL: no application commands. */
+     *   0  the line is not the application's (the core says "Unknown command").
+     *  NULL: no application commands. */
     int (*command)(void *ctx, int place, const char *line, AuthLevel level, char *out, size_t cap);
     /** Stop a command that answered 2: the user pressed the escape key or went away. No
      *  console_command_done() is needed after it, and text fed after it is refused. May be
@@ -230,11 +220,6 @@ typedef struct ConsoleServices
      *  with term_report_who() and drop the heading, as the console does. May be NULL. Returns
      *  the length written. */
     int (*who_more)(void *ctx, char *buf, size_t cap);
-    /** The application's commands for HELP, HELP <command> and TAB completion, in the order
-     *  HELP lists them (after the core's). Not copied: keep the table alive. NULL: none. */
-    const ConsoleCommandInfo *commands;
-    /** The number of entries in `commands`. */
-    size_t command_count;
 } ConsoleServices;
 
 /** The whole user list, for USERS and DELUSER. Looking one up and saving one go through the
@@ -275,6 +260,11 @@ typedef struct ConsoleConfig
     AuthRandom rng;              /**< salts; fill NULL = no password can be set */
     ConsoleUsers users;
     ConsoleServices services;
+    const char *help_title;  /**< heads HELP: "XMSGGW"; NULL = "Console" */
+    const char *help_footer; /**< last lines of the short HELP, '\n' between them; NULL = none */
+    const char *local_name;  /**< what a line trusted as admin is called when a command for it
+                                  alone is refused elsewhere: "the USB console"; NULL = "the
+                                  local console" */
 } ConsoleConfig;
 
 /** Where a user is. */
@@ -318,6 +308,7 @@ typedef struct ConsoleSession
     bool listing;        /**< a LIST or NAMES walk is running; the prompt waits for its end */
     bool listing_names;  /**< ... and it is NAMES */
     bool app_pending;    /**< an application command answered 2; the prompt waits */
+    bool full_view;      /**< ADVANCED ON: plain HELP lists every command (not stored) */
     bool far_echo_known; /**< OWN_ECHO line: the echo state last sent */
     bool far_echo;
     bool dirty; /**< output written since the last flush */
@@ -332,6 +323,12 @@ struct ConsoleHost
     ConsoleConfig cfg;
     ConsoleSession *sessions;
     size_t count;
+    CliSet commands;      /**< every command of this console: the core's table first, then the
+                               application's (console_host_add_commands) */
+    CliNode core_node;    /**< the core table's place in that list */
+    bool cmd_hold_prompt; /**< the command that just ran shows no prompt now (a session
+                               started, a walk runs, the line closed) */
+    uint32_t cmd_now_ms;  /**< the time the command that runs was typed */
 };
 
 /**
@@ -383,6 +380,29 @@ ConsoleSession *console_host_open_at(ConsoleHost *h, int place, const ConsoleLin
  * @return The session, or NULL when out of range.
  */
 ConsoleSession *console_host_session(ConsoleHost *h, int place);
+
+/**
+ * @brief Add a table of the application's commands to the console's list (cli/cli.h), after
+ *        the core's and after the tables added before. Its rows are then found, listed by
+ *        HELP, explained by HELP <command>, completed by TAB and checked for the rights they
+ *        ask for (CLI_ADMIN, CLI_LOCAL: a line with CONSOLE_LINE_TRUSTED_ADMIN is the local
+ *        console). A row with a function runs in the console's own thread, with the
+ *        ConsoleSession as CliCall.ctx and its text written with cli_printf(). A row with no
+ *        function, and every row of a table marked `posted`, goes to ConsoleServices.command.
+ *        Call it after console_host_init() and before the first session opens.
+ * @param h     Host.
+ * @param node  Storage for the table's place in the list; it must outlive the host.
+ * @param table The table; not copied.
+ */
+void console_host_add_commands(ConsoleHost *h, CliNode *node, const CliTable *table);
+
+/**
+ * @brief Whether a user has the full view on (the ADVANCED command), for an application
+ *        command that shows more in it.
+ * @param s Session, or NULL.
+ * @return true for the full view.
+ */
+bool console_session_full_view(const ConsoleSession *s);
 
 /**
  * @brief Whether a place is free.

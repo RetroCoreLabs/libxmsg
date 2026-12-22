@@ -458,10 +458,15 @@ static void commands(void)
     setup(CONSOLE_MODE_PROMPT);
     s = login(&f, &l, "alice", "pw");
 
+    /* Plain HELP is the short list; HELP ALL has every command, the admin's too. */
     type(s, "help\r", 3);
-    CHECK(has(&f, "CONNECT   connect to a SINTRAN system\r\n") &&
-          has(&f, "DELUSER   delete a user (admin)\r\n"));
+    CHECK(has(&f, "Console - the commands you need (HELP ALL lists every one)\r\n"));
+    CHECK(has(&f, "  CONNECT   Connect to a SINTRAN system\r\n") && !has(&f, "DELUSER"));
     CHECK(!has(&f, "CONNECT <system>")); /* the details are HELP CONNECT's */
+    clear(&f);
+    type(s, "help all\r", 3);
+    CHECK(has(&f, "\r\nUsers\r\n  USERS     The users and their levels\r\n") &&
+          has(&f, "  DELUSER   Delete a user\r\n"));
     clear(&f);
     type(s, "who\r", 3);
     CHECK(has(&f, "TERM USER") && has(&f, "*    1 alice") && has(&f, "telnet 1.2.3.4:5"));
@@ -557,7 +562,7 @@ static void commands(void)
     CHECK(auth_user_check(&u, "p2"));
     clear(&f);
     type(s, "frobnicate\r", 3);
-    CHECK(has(&f, "unknown command"));
+    CHECK(has(&f, "Unknown command 'frobnicate'. HELP lists the commands.\r\n"));
     type(s, "connect D999\r", 3);
     CHECK(has(&f, "unknown system D999"));
     CHECK_EQ(s_node.opens, 0);
@@ -571,8 +576,12 @@ static void commands(void)
         FakeLine g;
         ConsoleLine m = make_line(&g, 0);
         ConsoleSession *t = login(&g, &m, "carol", "cpw");
+        /* For a user they do not exist: the same answer as for a word that is no command. */
         type(t, "users\r", 3);
-        CHECK(has(&g, "not allowed"));
+        CHECK(has(&g, "Unknown command 'users'."));
+        clear(&g);
+        type(t, "deluser alice\r", 3);
+        CHECK(has(&g, "Unknown command 'deluser'.") && !has(&g, "deleted"));
         clear(&g);
         type(t, "help\r", 3);
         CHECK(!has(&g, "DELUSER"));
@@ -925,7 +934,7 @@ static void application_commands(void)
     CHECK(has(&f, "node 0 admin\r\nTAD> "));
     clear(&f);
     type(s, "frobnicate\r", 3);
-    CHECK(has(&f, "unknown command"));
+    CHECK(has(&f, "Unknown command 'frobnicate'."));
     CHECK_EQ(s_app_calls, 2);
     clear(&f);
     type(s, "who\r", 3); /* a core command never reaches the application */
@@ -949,12 +958,14 @@ static void application_commands(void)
 
 /* HELP <command>, the level rule, TAB completion and a line's own prompt (XMSGGW's request,
  * 2026-11-12: plain HELP one line per command, the examples behind HELP <command>). */
-static const ConsoleCommandInfo APP_COMMANDS[] = {
-    {"LIST-FILES", AUTH_LEVEL_USER, "the files of a SINTRAN user",
-     "LIST-FILES <system>(<user>)  the files of a user, e.g. LIST-FILES D100(SYSTEM)\r\n"},
-    {"COPY-TERM", AUTH_LEVEL_USER, "show a SINTRAN file", NULL},
-    {"RESTART", AUTH_LEVEL_ADMIN, "restart the gateway", NULL},
-};
+static const CliCommand APP_COMMANDS[] = {
+    {"LIST-FILES", 0, 0, "<system>(<user>)", "The files of a SINTRAN user",
+     "Example: LIST-FILES D100(SYSTEM)", NULL, NULL, NULL},
+    {"COPY-TERM", 0, 0, "", "Show a SINTRAN file", NULL, NULL, NULL, NULL},
+    {"RESTART", 0, CLI_ADMIN | CLI_EXACT, "", "Restart the gateway", NULL, NULL, NULL, NULL},
+    CLI_END};
+static const CliTable APP_TABLE = {APP_COMMANDS, NULL, false};
+static CliNode s_app_node;
 
 static void help_and_completion(void)
 {
@@ -965,8 +976,7 @@ static void help_and_completion(void)
     ConsoleSession *s;
     ConsoleSession *t;
     setup(CONSOLE_MODE_PROMPT);
-    s_host.cfg.services.commands = APP_COMMANDS;
-    s_host.cfg.services.command_count = sizeof APP_COMMANDS / sizeof APP_COMMANDS[0];
+    console_host_add_commands(&s_host, &s_app_node, &APP_TABLE);
     m.prompt = "XMSG# ";               /* the second line has its own prompt */
     s = login(&f, &l, "alice", "pw");  /* admin */
     t = login(&g, &m, "carol", "cpw"); /* user */
@@ -975,45 +985,54 @@ static void help_and_completion(void)
     CHECK(strcmp(f.out, "\r\nTAD> ") == 0);
     CHECK(strcmp(g.out, "\r\nXMSG# ") == 0);
 
-    /* Plain HELP: one line per command, the width of the longest name; no examples. */
+    /* HELP ALL: one line per command, the core's and the application's, the width of the
+     * longest name; no examples. Plain HELP is the short list, which has none of the
+     * application's rows here (it marked none). */
+    clear(&f);
+    type(s, "help all\r", 3);
+    CHECK(has(&f, "  CONNECT     Connect to a SINTRAN system\r\n"));
+    CHECK(has(&f, "  LIST-FILES  The files of a SINTRAN user\r\n"));
+    CHECK(has(&f, "  RESTART     Restart the gateway\r\n"));
+    CHECK(!has(&f, "Example:") && !has(&f, "LOGOUT  ")); /* aliases are not listed */
+    CHECK(has(&f, "fits no other.\r\nTAD> "));
     clear(&f);
     type(s, "help\r", 3);
-    CHECK(has(&f, "CONNECT     connect to a SINTRAN system\r\n"));
-    CHECK(has(&f, "LIST-FILES  the files of a SINTRAN user\r\n"));
-    CHECK(has(&f, "RESTART     restart the gateway\r\n"));
-    CHECK(!has(&f, "e.g.") && !has(&f, "LOGOUT  ")); /* aliases are not listed */
-    CHECK(has(&f, "HELP <command> tells more about one command.\r\nTAD> "));
+    CHECK(has(&f, "  CONNECT   Connect to a SINTRAN system\r\n") && !has(&f, "LIST-FILES"));
 
     /* HELP <command>: the detail, the summary when there is none, a unique start, an alias. */
     clear(&f);
     type(s, "help list-files\r", 3);
-    CHECK(has(&f, "e.g. LIST-FILES D100(SYSTEM)\r\nTAD> "));
+    CHECK(has(&f, "LIST-FILES <system>(<user>)\r\n  The files of a SINTRAN user\r\n\r\n"
+                  "  Example: LIST-FILES D100(SYSTEM)\r\nTAD> "));
+    clear(&f);
+    type(s, "list-files ?\r", 3); /* the same, asked the other way */
+    CHECK(has(&f, "  Example: LIST-FILES D100(SYSTEM)\r\nTAD> "));
     clear(&f);
     type(s, "HELP copy\r", 3);
-    CHECK(has(&f, "COPY-TERM          show a SINTRAN file\r\n"));
+    CHECK(has(&f, "COPY-TERM\r\n  Show a SINTRAN file\r\n"));
     clear(&f);
     type(s, "help co\r", 3);
-    CHECK(has(&f, "CO is more than one command: CONNECT COPY-TERM\r\n"));
+    CHECK(has(&f, "'co' fits more than one: CONNECT, COPY-TERM. Type more of the word.\r\n"));
     clear(&f);
     type(s, "help list\r", 3); /* the exact name wins over LIST-FILES */
-    CHECK(has(&f, "the systems the host we are linked to can reach"));
+    CHECK(has(&f, "The systems the host we are linked to can reach"));
     clear(&f);
     type(s, "? quit\r", 3);
     CHECK(has(&f, "the same as EXIT"));
     clear(&f);
     type(s, "help frob\r", 3);
-    CHECK(has(&f, "no such command: FROB; HELP lists them\r\n"));
+    CHECK(has(&f, "Unknown command 'frob'. HELP lists the commands.\r\n"));
 
     /* A user sees no admin command, and HELP on one says it does not exist. */
     clear(&g);
-    type(t, "help\r", 3);
+    type(t, "help all\r", 3);
     CHECK(!has(&g, "RESTART") && !has(&g, "USERS") && has(&g, "COPY-TERM"));
     clear(&g);
     type(t, "help restart\r", 3);
-    CHECK(has(&g, "no such command: RESTART"));
+    CHECK(has(&g, "Unknown command 'restart'."));
     clear(&g);
     type(t, "help us\r", 3);
-    CHECK(has(&g, "no such command: US"));
+    CHECK(has(&g, "Unknown command 'us'."));
 
     /* TAB: a unique start is finished with a space, in the case it was typed. */
     clear(&g);
@@ -1050,6 +1069,239 @@ static void help_and_completion(void)
 /* An application command whose answer comes later (XMSGGW LIST-FILES over XMSG). */
 static int s_cancels;
 static int s_cancel_place;
+
+/* The table-driven console (2026-12-22): the core's commands and the application's are rows of
+ * one list (cli/cli.h). What that gives a user, and the three ways a row is run. */
+static char s_table_ran[128];
+static char s_table_line[128]; /* the last line the application's way in was given */
+
+/* A row the application runs in the console's own thread: it answers through the call. */
+static void row_node(const CliCall *call, const char *args)
+{
+    ConsoleSession *who = (ConsoleSession *)call->ctx;
+    (void)snprintf(s_table_ran, sizeof s_table_ran, "node(%s) place %d", (args != NULL) ? args : "",
+                   who->place);
+    cli_printf(call, "node is [%s]\r\n", (args != NULL) ? args : "none");
+}
+
+static void row_never(const CliCall *call, const char *args)
+{
+    (void)call;
+    (void)args;
+    (void)snprintf(s_table_ran, sizeof s_table_ran, "a posted row ran in the console thread");
+}
+
+static void row_show(const CliCall *call, const char *args)
+{
+    (void)args;
+    cli_printf(call, "the password is secret\r\n");
+}
+
+static const CliCommand TABLE_WIFI_SUBS[] = {
+    {"SCAN", 0, 0, "", "List the networks", NULL, NULL, NULL, NULL},
+    {"SHOW", 0, CLI_ADMIN | CLI_LOCAL | CLI_EXACT, "", "Show the stored password", NULL, row_show,
+     NULL, NULL},
+    CLI_END};
+static const char *const TABLE_GROUPS[] = {"This console", "Gateway", NULL};
+static const CliCommand TABLE_OWN[] = {
+    {"NODE", 1, CLI_ADMIN | CLI_SHORT, "[<n>]", "Show or store our node number", NULL, row_node,
+     NULL, NULL},
+    {"WIFI", 1, 0, "", "The WiFi network", NULL, row_show, TABLE_WIFI_SUBS, NULL},
+    {"EXIT", 0, 0, "", "The application's EXIT, hidden by the core's", NULL, row_never, NULL, NULL},
+    CLI_END};
+static const CliTable TABLE_OWN_T = {TABLE_OWN, TABLE_GROUPS, false};
+static const CliCommand TABLE_POSTED[] = {
+    {"STAT", 1, 0, "", "Counters", NULL, row_never, NULL, NULL},
+    {"CLOCK", 1, CLI_ADMIN, "ON|OFF", "Run or stop the clock", NULL, row_never, NULL, NULL},
+    CLI_END};
+static const CliTable TABLE_POSTED_T = {TABLE_POSTED, TABLE_GROUPS, true};
+static CliNode s_table_own_node;
+static CliNode s_table_posted_node;
+
+/* The application's own way in: it sees the rows that are its to run, and lines no row fits. */
+static int fn_command_table(void *ctx, int place, const char *line, AuthLevel level, char *out,
+                            size_t cap)
+{
+    (void)ctx;
+    (void)place;
+    s_app_calls++;
+    (void)snprintf(s_table_line, sizeof s_table_line, "%s", line);
+    if (strcmp(line, "210") == 0)
+    {
+        (void)snprintf(out, cap, "node number 210 stored\r\n");
+        return 1;
+    }
+    /* It is also offered every line no row fits, and a row the user's level does not show
+     * fits nobody: so it must not take the admin's CLOCK from a user by the text alone. (A
+     * real application looks the line up in its own table with the user's rights.) */
+    if (strncmp(line, "STAT", 4) == 0 ||
+        (strncmp(line, "CLOCK", 5) == 0 && level == AUTH_LEVEL_ADMIN))
+    {
+        (void)snprintf(out, cap, "posted: %s\r\n", line);
+        return 1;
+    }
+    return 0;
+}
+
+static void table_driven_commands(void)
+{
+    FakeLine f;
+    FakeLine g;
+    FakeLine u;
+    ConsoleLine l = make_line(&f, 0);
+    ConsoleLine m = make_line(&g, 0);
+    ConsoleLine usb = make_line(&u, CONSOLE_LINE_TRUSTED_ADMIN);
+    ConsoleSession *s;
+    ConsoleSession *t;
+    ConsoleSession *c;
+    setup(CONSOLE_MODE_PROMPT);
+    s_host.cfg.services.command = fn_command_table;
+    console_host_add_commands(&s_host, &s_table_own_node, &TABLE_OWN_T);
+    console_host_add_commands(&s_host, &s_table_posted_node, &TABLE_POSTED_T);
+    s = login(&f, &l, "alice", "pw");  /* admin, on telnet */
+    t = login(&g, &m, "carol", "cpw"); /* user */
+    c = console_host_open(&s_host, &usb, 3);
+    CHECK(c != NULL);
+    clear(&u);
+    s_app_calls = 0;
+
+    /* A core command by a short form, and the words after it checked by its own row. */
+    type(s, "conn D999\r", 3);
+    CHECK(has(&f, "unknown system D999"));
+    clear(&f);
+    type(s, "connect\r", 3);
+    CHECK(has(&f, "CONNECT <system>, for example CONNECT D102\r\n"));
+    clear(&f);
+    type(s, "who now\r", 3);
+    CHECK(has(&f, "WHO takes no words after it; HELP WHO tells more\r\n"));
+    clear(&f);
+    type(s, "who ?\r", 3);
+    CHECK(has(&f, "WHO\r\n  The users on this bridge\r\n"));
+    clear(&f);
+    type(s, "inf\r", 3);
+    CHECK(has(&f, "node 19999"));
+    clear(&f);
+    type(s, "adduser\r", 3);
+    CHECK(has(&f, "ADDUSER <name>, or ADDUSER <name> ADMIN"));
+    clear(&f);
+    type(s, "adduser kari root\r", 3);
+    CHECK(has(&f, "ADDUSER <name>, or ADDUSER <name> ADMIN"));
+    /* A command that cannot be undone is not run from a short form. */
+    clear(&f);
+    type(s, "del dave\r", 3);
+    CHECK(has(&f, "Type DELUSER in full") && !has(&f, "deleted"));
+    /* A typo is answered with the closest command and not run. */
+    clear(&f);
+    type(s, "conect D100\r", 3);
+    CHECK(has(&f, "Unknown command 'conect'. Did you mean CONNECT?"));
+    CHECK_EQ(s_node.opens, 0);
+    CHECK_EQ(s_app_calls, 1); /* the application was offered the unknown line first */
+    s_app_calls = 0;
+
+    /* 1. A row with a function runs in the console's thread; the session is its ctx. */
+    clear(&f);
+    s_table_ran[0] = '\0';
+    type(s, "node 55\r", 3);
+    CHECK(strcmp(s_table_ran, "node(55) place 0") == 0);
+    CHECK(has(&f, "node is [55]\r\nTAD> "));
+    CHECK_EQ(s_app_calls, 0);
+    /* The same row does not exist for a user, and the application is asked about the line as
+     * about any unknown one. */
+    clear(&g);
+    s_table_ran[0] = '\0';
+    type(t, "node 55\r", 3);
+    CHECK(s_table_ran[0] == '\0');
+    CHECK(has(&g, "Unknown command 'node'."));
+
+    /* 2. A row of a posted table goes to the application's own way in, with the line as
+     * typed; its function is not called here. The rights its row asks for are checked first. */
+    clear(&f);
+    s_app_calls = 0;
+    type(s, "stat\r", 3);
+    CHECK(has(&f, "posted: STAT\r\nTAD> "));
+    CHECK(s_table_ran[0] == '\0');
+    CHECK_EQ(s_app_calls, 1);
+    clear(&g);
+    type(t, "clock off\r", 3); /* the admin's: unknown to a user */
+    CHECK(has(&g, "Unknown command 'clock'."));
+    clear(&f);
+    type(s, "clo  off\r", 3); /* the application gets the command's words in full */
+    CHECK(has(&f, "posted: CLOCK off\r\n"));
+    CHECK(strcmp(s_table_line, "CLOCK off") == 0);
+    clear(&f);
+    type(s, "wi sc\r", 3); /* a sub-command too; nobody runs this one */
+    CHECK(strcmp(s_table_line, "WIFI SCAN") == 0);
+    CHECK(has(&f, "that command is not available here\r\n"));
+    /* Help for a posted row is the engine's, written at once. */
+    clear(&g);
+    s_app_calls = 0;
+    type(t, "stat ?\r", 3);
+    CHECK(has(&g, "STAT\r\n  Counters\r\n"));
+    CHECK_EQ(s_app_calls, 0);
+
+    /* 3. A line no row fits is offered to the application before "Unknown command": the
+     * answer to a question it asked. */
+    clear(&f);
+    type(s, "210\r", 3);
+    CHECK(has(&f, "node number 210 stored\r\nTAD> "));
+
+    /* A row with no function that the application does not take either says so. */
+    clear(&f);
+    type(s, "wifi scan\r", 3);
+    CHECK(has(&f, "that command is not available here\r\n"));
+
+    /* A row for the local console: an admin on telnet is refused, the trusted line runs it,
+     * and nobody reaches it by a short form. */
+    clear(&f);
+    type(s, "wifi show\r", 3);
+    CHECK(has(&f, "WIFI SHOW is for the local console only.\r\n") && !has(&f, "secret"));
+    type(c, "wifi show\r", 3);
+    CHECK(has(&u, "the password is secret"));
+    clear(&u);
+    type(c, "wifi sh\r", 3);
+    CHECK(has(&u, "Type SHOW in full") && !has(&u, "secret"));
+
+    /* The core's EXIT hides the application's row of the same name. */
+    clear(&g);
+    type(t, "help exit\r", 3);
+    CHECK(has(&g, "Close the connection") && !has(&g, "hidden by the core"));
+
+    /* The view is each user's own: ADVANCED ON makes plain HELP the full list for that user
+     * only, with the application's rows under the headings both tables use. */
+    clear(&f);
+    type(s, "advanced on\r", 3);
+    CHECK(has(&f, "View: full."));
+    CHECK(console_session_full_view(s) && !console_session_full_view(t));
+    clear(&f);
+    type(s, "help\r", 3);
+    CHECK(has(&f, "Console - every command\r\n"));
+    CHECK(has(&f, "\r\nGateway\r\n  NODE      Show or store our node number\r\n"
+                  "  WIFI      The WiFi network\r\n"
+                  "  STAT      Counters\r\n"
+                  "  CLOCK     Run or stop the clock\r\n"));
+    clear(&g);
+    type(t, "help\r", 3);
+    CHECK(has(&g, "Console - the commands you need"));
+    CHECK(!has(&g, "NODE")); /* the short list has the admin's NODE for the admin only */
+    clear(&f);
+    type(s, "advanced maybe\r", 3);
+    CHECK(has(&f, "ADVANCED ON or ADVANCED OFF"));
+    clear(&f);
+    type(s, "adv off\r", 3);
+    CHECK(has(&f, "View: short."));
+    clear(&f);
+    type(s, "help\r", 3);
+    CHECK(has(&f, "  NODE      Show or store our node number\r\n"));
+
+    /* EXIT by a short form, with a word after it refused first. */
+    clear(&f);
+    type(s, "exit now\r", 3);
+    CHECK(has(&f, "EXIT takes no words after it"));
+    CHECK(!console_host_place_is_free(&s_host, 0));
+    type(s, "qui\r", 3);
+    CHECK(has(&f, "bye\r\n"));
+    CHECK(console_host_place_is_free(&s_host, 0));
+}
 
 static int fn_command_later(void *ctx, int place, const char *line, AuthLevel level, char *out,
                             size_t cap)
@@ -1218,6 +1470,7 @@ int main(void)
     trusted_admin_and_names();
     application_commands();
     help_and_completion();
+    table_driven_commands();
     application_command_answered_later();
     names_of_a_system_and_own_system_refused();
     telnet_client_bytes_to_the_session();

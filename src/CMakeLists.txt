@@ -112,6 +112,7 @@ set(XMSG_SOURCES
     libxmsg/auth/auth_hash.c
     libxmsg/auth/auth_user.c
     libxmsg/auth/auth_login.c
+    libxmsg/cli/cli.c
     libxmsg/console/console.c
     libxmsg/console/console_tad.c
     libxmsg/kernel/xmsg_tables.c
