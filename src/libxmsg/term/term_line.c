@@ -103,4 +103,3 @@ size_t term_line_append(TermLine *l, const char *text)
     l->text[l->len] = '\0';
     return n;
 }
-
