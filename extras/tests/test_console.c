@@ -1324,6 +1324,70 @@ static void fn_command_cancel(void *ctx, int place)
     s_cancel_place = place;
 }
 
+/* A table row whose answer comes later: it says so itself (console_command_begin). A wrong
+ * argument is answered at once and nothing is left running. */
+static void row_walk(const CliCall *call, const char *args)
+{
+    if (args == NULL)
+    {
+        cli_printf(call, "give a machine\r\n");
+        return;
+    }
+    cli_printf(call, "walking [%s]\r\n", args);
+    console_command_begin((ConsoleSession *)call->ctx);
+}
+
+static const CliCommand TABLE_LATER[] = {
+    {"WALK", 0, 0, "<machine>", "List a machine's files", NULL, row_walk, NULL, NULL}, CLI_END};
+static const CliTable TABLE_LATER_T = {TABLE_LATER, NULL, false};
+static CliNode s_table_later_node;
+
+static void table_row_answered_later(void)
+{
+    FakeLine f;
+    ConsoleLine l = make_line(&f, 0);
+    ConsoleSession *s;
+    uint8_t esc = 0x1Bu;
+    setup(CONSOLE_MODE_PROMPT);
+    s_cancels = 0;
+    s_host.cfg.services.command = NULL;
+    s_host.cfg.services.command_cancel = fn_command_cancel;
+    console_host_add_commands(&s_host, &s_table_later_node, &TABLE_LATER_T);
+    s = login(&f, &l, "alice", "pw");
+
+    /* Answered at once: the prompt is back, nothing runs. */
+    clear(&f);
+    type(s, "walk\r", 3);
+    CHECK(has(&f, "give a machine\r\nTAD> "));
+    CHECK_EQ(console_command_text(s, "x\r\n"), -1);
+
+    /* Later: its first text is out, no prompt, more text is taken, another command waits. */
+    clear(&f);
+    type(s, "wal D100\r", 3);
+    CHECK(has(&f, "walking [D100]\r\n"));
+    CHECK(!has(&f, "TAD> "));
+    CHECK_EQ(console_command_text(s, "  A:SYMB\r\n"), 10);
+    type(s, "who\r", 3);
+    CHECK(has(&f, "still running"));
+    clear(&f);
+    console_command_done(s);
+    CHECK(has(&f, "TAD> "));
+    CHECK_EQ(console_command_text(s, "late\r\n"), -1);
+    CHECK_EQ(s_cancels, 0);
+
+    /* The escape key stops it, and the user going away does. */
+    type(s, "walk D100\r", 3);
+    clear(&f);
+    console_input(s, &esc, 1, 4);
+    CHECK_EQ(s_cancels, 1);
+    CHECK(has(&f, "<cancelled>\r\nTAD> "));
+    type(s, "walk D100\r", 3);
+    console_line_lost(s);
+    CHECK_EQ(s_cancels, 2);
+
+    console_command_begin(NULL); /* ignored */
+}
+
 static void application_command_answered_later(void)
 {
     FakeLine f;
@@ -1472,6 +1536,7 @@ int main(void)
     help_and_completion();
     table_driven_commands();
     application_command_answered_later();
+    table_row_answered_later();
     names_of_a_system_and_own_system_refused();
     telnet_client_bytes_to_the_session();
     TEST_DONE();

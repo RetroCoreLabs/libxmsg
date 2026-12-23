@@ -307,7 +307,8 @@ typedef struct ConsoleSession
     bool session_after_cr;
     bool listing;        /**< a LIST or NAMES walk is running; the prompt waits for its end */
     bool listing_names;  /**< ... and it is NAMES */
-    bool app_pending;    /**< an application command answered 2; the prompt waits */
+    bool app_pending;    /**< an application command answered 2, or a table row called
+                              console_command_begin(); the prompt waits */
     bool full_view;      /**< ADVANCED ON: plain HELP lists every command (not stored) */
     bool far_echo_known; /**< OWN_ECHO line: the echo state last sent */
     bool far_echo;
@@ -538,11 +539,24 @@ int console_command_text(ConsoleSession *s, const char *text);
 int console_command_raw(ConsoleSession *s, const char *text);
 
 /**
- * @brief The application command that answered 2 has finished: the prompt comes back.
- *        Ignored when none is running.
+ * @brief The application command that answered 2, or a table row that called
+ *        console_command_begin(), has finished: the prompt comes back. Ignored when none is
+ *        running.
  * @param s Session.
  */
 void console_command_done(ConsoleSession *s);
+
+/**
+ * @brief A table row's function (console_host_add_commands) says its answer comes later, the
+ *        way ConsoleServices.command does by answering 2. From then on the prompt is held,
+ *        more text goes out with console_command_text() and console_command_raw(), the escape
+ *        key and the user leaving call ConsoleServices.command_cancel, and
+ *        console_command_done() brings the prompt back. Call it from the row's function, for
+ *        the session in CliCall.ctx; text the function writes with cli_printf() before or
+ *        after the call is shown at once.
+ * @param s Session; NULL is ignored.
+ */
+void console_command_begin(ConsoleSession *s);
 
 /**
  * @brief The 7-bit text rule for one byte of the core's own text.

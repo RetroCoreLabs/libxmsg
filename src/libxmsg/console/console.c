@@ -2049,6 +2049,14 @@ int console_command_raw(ConsoleSession *s, const char *text)
     return command_out(s, text, false);
 }
 
+void console_command_begin(ConsoleSession *s)
+{
+    if (s != NULL)
+    {
+        s->app_pending = true;
+    }
+}
+
 void console_command_done(ConsoleSession *s)
 {
     if (s == NULL || !s->app_pending)
