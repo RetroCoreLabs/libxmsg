@@ -159,6 +159,8 @@ typedef struct CliCall
     void *ctx;      /**< the caller's own: given to `print`, and read by its handlers */
     CliPrint print; /**< where text goes; NULL: nowhere */
     uint8_t rights; /**< CLI_CALL_* */
+    bool *failed;   /**< set to true when the line is not carried out (cli_fail()); the caller
+                         clears it before the line. NULL: nobody wants to know */
 } CliCall;
 
 /** What cli_resolve() found. */
@@ -273,6 +275,17 @@ const CliCommand *cli_find(const CliCall *call, const char *word, int *matches);
  * @return The row, or NULL at the end.
  */
 const CliCommand *cli_iter_next(const CliCall *call, CliIter *it);
+
+/**
+ * @brief Say that the line was NOT carried out: a wrong argument, something refused, a thing
+ *        that did not work. A handler calls it next to the text that tells the person why; the
+ *        engine calls it itself for a line no command fits, a sub-command a command does not
+ *        have, and a command that must be typed in full. A program that sent the line then
+ *        knows the outcome without reading the words (the gateways put it in the reply
+ *        frame's error flag). Asking for help is not a failure.
+ * @param call Who asks; nothing happens when its `failed` is NULL.
+ */
+void cli_fail(const CliCall *call);
 
 /**
  * @brief Write printf text to the caller (at most 255 bytes a call; longer text is cut).

@@ -43,6 +43,14 @@ static void say(const CliCall *call, const char *text)
     }
 }
 
+void cli_fail(const CliCall *call)
+{
+    if (call != NULL && call->failed != NULL)
+    {
+        *call->failed = true;
+    }
+}
+
 void cli_printf(const CliCall *call, const char *fmt, ...)
 {
     char text[256];
@@ -351,6 +359,8 @@ static void say_unclear_top(const CliCall *call, const char *word, size_t len)
     const CliCommand *c;
     bool first = true;
 
+    cli_fail(call);
+
     cli_printf(call, "'%.*s' fits more than one:", (int)len, word);
     while ((c = top_next(call, &it, NULL)) != NULL)
     {
@@ -368,6 +378,7 @@ static void say_unclear_sub(const CliCall *call, const CliCommand *list, const c
 {
     bool first = true;
 
+    cli_fail(call);
     cli_printf(call, "'%.*s' fits more than one:", (int)len, word);
     for (const CliCommand *c = list; c->name != NULL; c++)
     {
@@ -387,6 +398,7 @@ static void say_unknown_top(const CliCall *call, const char *word, size_t len)
     const char *best = NULL;
     int best_edits = SUGGEST_MAX_EDITS + 1;
 
+    cli_fail(call);
     if (len >= 3u) /* a shorter word is "close" to too many names */
     {
         while ((c = top_next(call, &it, NULL)) != NULL)
@@ -419,6 +431,7 @@ static void say_unknown_sub(const CliCall *call, const CliCommand *list, const c
             closer(c, word, len, &best, &best_edits);
         }
     }
+    cli_fail(call);
     cli_printf(call, "%s has no '%.*s'.", path, (int)len, word);
     if (best != NULL)
     {
@@ -447,6 +460,7 @@ static bool refuse_shortened(const CliCall *call, const CliCommand *c, size_t le
     {
         return false;
     }
+    cli_fail(call);
     cli_printf(call,
                "Type %s in full: it cannot be undone, so it is not run from a short form.\r\n",
                c->name);
@@ -665,6 +679,7 @@ void cli_help(const CliCall *call, const char *args)
         sub = find_sub(call, c->subs, p, len, true, &matches);
         if (sub == NULL)
         {
+            cli_fail(call);
             cli_printf(call, "%s has no '%.*s'. Here is %s:\r\n\r\n", path, (int)len, p, path);
             break;
         }

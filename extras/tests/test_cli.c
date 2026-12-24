@@ -15,6 +15,7 @@
 
 static char g_out[8192];  /* what the engine wrote */
 static char g_ran[512];   /* which handlers ran, with their arguments: "status();join(a b);" */
+static bool g_failed;     /* the mark of the last run_as() line (cli_fail) */
 static char g_keep[8192]; /* an earlier answer, to compare a second way of asking with */
 static int g_ctx_seen;    /* the ctx the last print got, as a number */
 
@@ -141,7 +142,9 @@ static int s_ctx = 7;
 
 static CliCall call_as(uint8_t rights)
 {
-    CliCall c = {&s_set, &s_ctx, say, rights};
+    CliCall c = {&s_set, &s_ctx, say, rights, &g_failed};
+
+    g_failed = false;
     return c;
 }
 
@@ -502,7 +505,7 @@ static void a_list_with_no_short_rows(void)
     static const CliTable T = {ROWS, NULL, false};
     CliSet set;
     CliNode node;
-    CliCall c = {&set, NULL, say, 0};
+    CliCall c = {&set, NULL, say, 0, NULL};
 
     cli_set_init(&set, "PLAIN", NULL, NULL);
     cli_set_add(&set, &node, &T);
@@ -599,6 +602,101 @@ static void helpers(void)
     cli_set_init(NULL, NULL, NULL, NULL);
 }
 
+/* A line that was not carried out is marked, so a program that sent it need not read the
+ * words: by the engine for its own refusals, by a handler for its own. */
+static void h_picky(const CliCall *call, const char *args)
+{
+    if (args == NULL || strcmp(args, "RIGHT") != 0)
+    {
+        cli_printf(call, "PICKY wants RIGHT.\r\n");
+        cli_fail(call);
+        return;
+    }
+    cli_printf(call, "done\r\n");
+}
+
+static void a_line_that_failed_is_marked(void)
+{
+    static const CliCommand SUBS[] = {
+        {"DEEP", 0, 0, "", "A sub-command", NULL, h_picky, NULL, NULL},
+        {"DEAL", 0, 0, "", "Starts like DEEP", NULL, h_picky, NULL, NULL},
+        CLI_END};
+    static const CliCommand ROWS[] = {
+        {"PICKY", 0, 0, "RIGHT", "Wants one word", NULL, h_picky, NULL, NULL},
+        {"PARENT", 0, 0, "", "Has a sub-command", NULL, NULL, SUBS, NULL},
+        {"ERASE", 0, CLI_EXACT, "", "Cannot be undone", NULL, h_picky, NULL, NULL},
+        {"ERUPT", 0, 0, "", "Starts like ERASE", NULL, h_picky, NULL, NULL},
+        CLI_END};
+    static const CliTable T = {ROWS, NULL, false};
+    static const struct
+    {
+        const char *line;
+        bool failed;
+    } CASES[] = {
+        {"PICKY RIGHT", false}, /* carried out */
+        {"PICKY WRONG", true},  /* the handler refused */
+        {"PICKY", true},
+        {"picky RIGHT", false}, /* the command in any case; the argument is the handler's */
+        {"NOSUCH", true},       /* no command fits */
+        {"ER", true},           /* two commands fit */
+        {"ERAS", true},         /* must be typed in full */
+        {"ERASE RIGHT", false},
+        {"PARENT NOSUCH", true}, /* no such sub-command */
+        {"PARENT DE", true},     /* two sub-commands fit */
+        {"PARENT DEEP RIGHT", false},
+        {"PARENT DEEP", true},
+        {"HELP", true}, /* this list has no HELP row: an unknown command */
+        {"?", false},   /* asking is not failing */
+        {"? PICKY", false},
+        {"PICKY ?", false},
+        {"? NOSUCH", true}, /* help for a command that does not exist */
+        {"? PARENT NOSUCH", true},
+        {"", false},
+        {"   ", false},
+    };
+    CliSet set;
+    CliNode node;
+    bool failed = false;
+    CliCall c = {&set, NULL, say, 0, &failed};
+    CliCall quiet = {&set, NULL, say, 0, NULL};
+
+    cli_set_init(&set, "MARKS", NULL, NULL);
+    cli_set_add(&set, &node, &T);
+    for (size_t i = 0; i < sizeof CASES / sizeof CASES[0]; i++)
+    {
+        bool want = CASES[i].failed;
+
+        failed = false;
+        g_out[0] = '\0';
+        (void)cli_run(&c, CASES[i].line);
+        if (failed != want)
+        {
+            printf("  line '%s': failed=%d, expected %d (%s)\n", CASES[i].line, (int)failed,
+                   (int)want, g_out);
+        }
+        CHECK(failed == want);
+    }
+    /* The mark is only ever set, never cleared: the caller clears it before the line. */
+    failed = true;
+    (void)cli_run(&c, "PICKY RIGHT");
+    CHECK(failed);
+    /* Nobody asks: nothing is written anywhere, the line runs as before. */
+    g_out[0] = '\0';
+    (void)cli_run(&quiet, "PICKY WRONG");
+    CHECK(has(g_out, "PICKY wants RIGHT."));
+    cli_fail(&quiet);
+    cli_fail(NULL);
+    /* cli_help() on its own marks an unknown name too. */
+    failed = false;
+    cli_help(&c, "NOSUCH");
+    CHECK(failed);
+    failed = false;
+    cli_help(&c, "PICKY");
+    CHECK(!failed);
+    cli_help(&c, NULL);
+    CHECK(!failed);
+}
+
 int main(void)
 {
     printf("[cli]\n");
@@ -615,5 +713,6 @@ int main(void)
     a_list_with_no_short_rows();
     finding_without_running();
     helpers();
+    a_line_that_failed_is_marked();
     TEST_DONE();
 }

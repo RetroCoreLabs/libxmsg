@@ -727,6 +727,7 @@ static CliCall session_call(ConsoleSession *s)
     call.rights = (uint8_t)(((s->level == AUTH_LEVEL_ADMIN) ? CLI_CALL_ADMIN : 0u) |
                             (line_is(s, CONSOLE_LINE_TRUSTED_ADMIN) ? CLI_CALL_LOCAL : 0u) |
                             (s->full_view ? CLI_CALL_FULL : 0u));
+    call.failed = NULL; /* a person reads the answer; no program waits for the outcome */
     return call;
 }
 

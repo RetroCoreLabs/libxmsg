@@ -20,7 +20,10 @@ the long help, the function that runs it, and its sub-commands. From the rows al
   the ones the command takes;
 - rights, as marks on the rows: a row for the administrator does not exist for anybody else, a row
   for the local console is listed for all and runs only there, and a row that cannot be undone must
-  be typed in full.
+  be typed in full;
+- the outcome as a mark, for a program that sent the line: `cli_fail` in a handler says the line
+  was not carried out, and the engine says so itself for a line no command fits (`CliCall.failed`).
+  The caller need not read the words of the answer.
 
 ## Several tables in one list
 
@@ -59,7 +62,7 @@ void setup(void)
 
 void line_typed(const char *line)
 {
-    CliCall call = {&set, NULL, print, CLI_CALL_ADMIN | CLI_CALL_LOCAL};
+    CliCall call = {&set, NULL, print, CLI_CALL_ADMIN | CLI_CALL_LOCAL, NULL};
     (void)cli_run(&call, line);
 }
 ```
