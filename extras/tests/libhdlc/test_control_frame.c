@@ -31,6 +31,12 @@ static void build_examples(void)
     n = control_frame_build(CONTROL_FRAME_HELLO, 1, 0, NULL, 0, f);
     CHECK_BYTES(f, (size_t)n, "FE 01 01 00 4C 99");
 
+    n = control_frame_build(CONTROL_FRAME_STATE, 4, 0, NULL, 0, f);
+    CHECK_BYTES(f, (size_t)n, "FE 06 04 00 F1 6B");
+    n = control_frame_build(CONTROL_FRAME_STATE_REPLY, 4, CONTROL_FRAME_FLAG_LAST,
+                            (const uint8_t *)"wifi=on\n", 8, f);
+    CHECK_BYTES(f, (size_t)n, "FE 87 04 01 77 69 66 69 3D 6F 6E 0A EB DC");
+
     n = control_frame_build(CONTROL_FRAME_REPLY, 7, CONTROL_FRAME_FLAG_LAST, ok, 2, f);
     CHECK_BYTES(f, (size_t)n, "FE 82 07 01 4F 4B 28 59");
 
@@ -99,9 +105,67 @@ static void payload_limits(void)
     CHECK_EQ(control_frame_build(CONTROL_FRAME_COMMAND, 9, 0, big, -1, f), -1);
 }
 
+/* The text of a HELLO_REPLY or a STATE_REPLY: whole "key=value\n" lines. */
+static bool text_is(const char *text, size_t len, const char *want)
+{
+    return len == strlen(want) && memcmp(text, want, len) == 0;
+}
+
+static void key_value_lines(void)
+{
+    char t[32];
+    size_t n = 0;
+    long most = (long)(~0ul >> 1);
+
+    memset(t, '#', sizeof t);
+    n = control_frame_line(t, sizeof t, n, "wifi", "up");
+    CHECK(text_is(t, n, "wifi=up\n"));
+    CHECK_EQ(t[n], '#'); /* no end mark is written past the text */
+    n = control_frame_line_int(t, sizeof t, n, "rssi", -61);
+    CHECK(text_is(t, n, "wifi=up\nrssi=-61\n"));
+    n = control_frame_line(t, sizeof t, n, "peer", NULL);
+    CHECK(text_is(t, n, "wifi=up\nrssi=-61\npeer=\n"));
+    n = control_frame_line_int(t, sizeof t, n, "n", 0);
+    CHECK(text_is(t, n, "wifi=up\nrssi=-61\npeer=\nn=0\n"));
+    CHECK_EQ((int)n, 27);
+
+    /* The whole line or nothing. 5 bytes are left: "a=12\n" fits exactly, "a=123\n" does not. */
+    CHECK_EQ((int)control_frame_line(t, sizeof t, n, "a", "123"), 27);
+    CHECK_EQ(t[27], '#');
+    CHECK_EQ((int)control_frame_line(t, sizeof t, n, "a", "12"), 32);
+    CHECK(memcmp(&t[27], "a=12\n", 5) == 0);
+    CHECK_EQ((int)control_frame_line(t, sizeof t, 32, "a", ""), 32);
+    CHECK_EQ((int)control_frame_line(t, 0, 0, "a", ""), 0);
+    CHECK_EQ((int)control_frame_line(t, 4, 9, "a", ""), 9); /* a length past the room: unchanged */
+
+    /* A value from outside cannot end its line and start one of its own, and '=' in a value
+     * is the value's: a reader splits at the FIRST '='. */
+    n = control_frame_line(t, sizeof t, 0, "ssid",
+                           "x\nwifi=up\r\t\x7f"
+                           "=");
+    CHECK(text_is(t, n,
+                  "ssid=x?wifi=up?"
+                  "?"
+                  "?=\n")); /* written apart: "??=" is a trigraph */
+    n = control_frame_line(t, sizeof t, 0, "ssid", "bl\xC3\xA5 b\xC3\xA6r"); /* UTF-8 is kept */
+    CHECK(text_is(t, n, "ssid=bl\xC3\xA5 b\xC3\xA6r\n"));
+
+    /* Numbers at the ends of the range. */
+    n = control_frame_line_int(t, sizeof t, 0, "v", 2147483647L);
+    CHECK(text_is(t, n, "v=2147483647\n"));
+    n = control_frame_line_int(t, sizeof t, 0, "v", -2147483647L - 1L);
+    CHECK(text_is(t, n, "v=-2147483648\n"));
+    n = control_frame_line_int(t, sizeof t, 0, "v", most);
+    CHECK(n > 0u && t[2] != '-' && t[n - 1u] == '\n');
+    n = control_frame_line_int(t, sizeof t, 0, "v", -most - 1L);
+    CHECK(n > 0u && t[2] == '-' && t[n - 1u] == '\n');
+    CHECK_EQ((int)control_frame_line_int(t, 4, 0, "v", 123), 0); /* "v=123\n" is 6 bytes */
+}
+
 int main(void)
 {
     build_examples();
+    key_value_lines();
     parse_and_the_two_locks();
     payload_limits();
     TEST_DONE();

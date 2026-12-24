@@ -50,6 +50,7 @@
 #ifndef CONTROL_FRAME_H
 #define CONTROL_FRAME_H
 
+#include <stddef.h>
 #include <stdint.h>
 #include <stdbool.h>
 
@@ -77,6 +78,7 @@ extern "C"
 #define CONTROL_FRAME_LOG_LEVEL 0x03u /**< payload: one byte, 0 off .. 5 trace */
 #define CONTROL_FRAME_STAT_PUSH 0x04u /**< payload: u16 period in ms, 0 = off, min 100 */
 #define CONTROL_FRAME_PING      0x05u /**< empty; answered with an empty REPLY */
+#define CONTROL_FRAME_STATE     0x06u /**< empty; answered with one STATE_REPLY */
 /** @} */
 
 /** @name Message types, firmware to host (bit 7 set)
@@ -87,6 +89,7 @@ extern "C"
 #define CONTROL_FRAME_STAT        0x84u /**< id 0: list of u32 counters */
 #define CONTROL_FRAME_EVENT       0x85u /**< id 0: event code, then text */
 #define CONTROL_FRAME_NAK         0x86u /**< reason byte, then text */
+#define CONTROL_FRAME_STATE_REPLY 0x87u /**< key=value lines: what the firmware is doing now */
 /** @} */
 
 /** @name Flags
@@ -187,6 +190,34 @@ bool control_frame_parse(const uint8_t *frame, int len, control_frame *out);
  * @return true when len >= 2 and the FCS is good.
  */
 bool control_frame_is_data(const uint8_t *frame, int len);
+
+/**
+ * @brief Add one "key=value\n" line to the text of a HELLO_REPLY or a STATE_REPLY.
+ *
+ * The whole line or nothing: a line that does not fit is left out, so a reader never sees half
+ * a value. A byte of the value below 0x20, and 0x7F, is written as '?': a value that comes from
+ * outside (a WiFi network's name) cannot end its line and start one of its own. The text is NOT
+ * zero-terminated; `len` is its length.
+ *
+ * @param[out]    text   The text so far.
+ * @param[in]     cap    Room in text, in bytes.
+ * @param[in]     len    Bytes of text already there.
+ * @param[in]     key    The key: letters, digits, '_' (not checked). Not NULL.
+ * @param[in]     value  The value, zero-terminated; NULL is an empty value.
+ * @return The new length: len plus the line, or len unchanged when the line did not fit.
+ */
+size_t control_frame_line(char *text, size_t cap, size_t len, const char *key, const char *value);
+
+/**
+ * @brief control_frame_line() for a whole number, written in decimal.
+ * @param[out] text   The text so far.
+ * @param[in]  cap    Room in text, in bytes.
+ * @param[in]  len    Bytes of text already there.
+ * @param[in]  key    The key.
+ * @param[in]  value  The number; may be negative (a WiFi signal strength).
+ * @return The new length, as control_frame_line().
+ */
+size_t control_frame_line_int(char *text, size_t cap, size_t len, const char *key, long value);
 
 /**
  * @brief Build a control frame: header, payload, un-inverted CRC.

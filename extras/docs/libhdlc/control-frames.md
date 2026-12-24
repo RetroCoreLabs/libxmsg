@@ -88,6 +88,7 @@ that parse returns points into the caller's buffer.
 | `0x03` | LOG_LEVEL | 1 byte: 0 off, 1 error, 2 warn, 3 info, 4 debug, 5 trace | Sets which LOG frames are sent. Answered by a REPLY, or a NAK (bad length) when the byte is missing or above 5. |
 | `0x04` | STAT_PUSH | u16 period in ms, 0 = off | Sends a STAT frame every period. HDLCGW raises anything between 1 and 99 to 100. Answered by a REPLY, or a NAK (bad length) when the payload is not exactly 2 bytes. |
 | `0x05` | PING | none | Answers an empty REPLY with LAST set. Use it to check the link and measure round-trip time. |
+| `0x06` | STATE | none | Answers one STATE_REPLY: what the firmware is doing now, as `key=value` lines (below). A firmware from before this message answers NAK `UNKNOWN_TYPE`. |
 
 ## Messages, firmware to host
 
@@ -99,6 +100,7 @@ that parse returns points into the caller's buffer.
 | `0x84` | STAT | 0 | A list of u32 counters. **The order and meaning of the fields belong to each firmware** and are documented there (HDLCGW: its README, the STAT section). A host must check which firmware it is talking to (HELLO_REPLY `name`) before reading the fields. |
 | `0x85` | EVENT | 0 | 1 byte event code (below), then text. |
 | `0x86` | NAK | the request's id | 1 byte reason (below), then optional text. |
+| `0x87` | STATE_REPLY | the STATE's id | Text lines `key=value\n`, in one frame with LAST. The keys are listed under "State" below. |
 
 ### Replies in chunks
 
@@ -109,6 +111,46 @@ REPLY frames of up to its chunk size (HDLCGW: 512 bytes):
 - bits 4..7 of flags count the chunks 0, 1, 2, ... 15, 0, ... so the host can see a lost chunk;
 - the **last** chunk has the LAST flag (bit 0). It can be empty;
 - when the command failed or was refused, the last chunk also has ERROR (bit 1).
+
+**ERROR is the outcome of the command. A host reads the flag, never the words of the answer.**
+It is set when the line was not carried out: no such command, a wrong or missing argument,
+something the firmware refuses now, or a thing that was tried and did not work. It is clear when
+the command was carried out, also when what it shows is bad news (a status report with errors
+counted), and for a request for help. The text still says why, for a person. In the firmwares
+that use libxmsg's command engine the flag comes from `cli_fail()` (`libxmsg/cli/cli.h`).
+
+### State
+
+HELLO_REPLY says what the firmware **is** (it does not change while it runs). STATE_REPLY says
+what it is **doing now**: a host asks again whenever it wants a fresh picture, and it does not
+have to read any text made for a person.
+
+Both are lines `key=value\n`. A firmware writes them with `control_frame_line()`, which keeps the
+rules in one place:
+
+- a key is letters, digits and `_`; the value is everything after the **first** `=` up to the end
+  of the line, so a value may hold spaces and `=` (a WiFi network called `My net=5G`);
+- a byte below `0x20`, and `0x7F`, in a value is sent as `?`, so a value can never start a line of
+  its own;
+- a line is sent whole or not at all;
+- a host reads the keys it knows and ignores the rest. A key that is missing means the firmware
+  does not have that thing. An empty value means "none".
+
+Keys with the same meaning in every firmware. Words are lower case.
+
+| Key | Value |
+|---|---|
+| `wifi` | `on` or `off`: whether the firmware uses WiFi at all (the setting) |
+| `ssid` | the network it joins; empty when none is set |
+| `wifi_state` | `off`, `idle`, `connecting`, `connected`, `no_ssid` (network not found), `failed` (refused, wrong password), `lost`, `disconnected` |
+| `ip` | its address; empty when not joined |
+| `rssi` | signal strength in dBm; 0 when not joined |
+| `hostname` | the name it answers to on the network |
+| `baud` | the line's bit rate now |
+| `log` | the log level the host set, 0 to 5 |
+
+Each firmware adds keys of its own after these and lists them in its own documentation (HDLCGW:
+the TCP link, MIRROR and WIRELESS; XMSGGW: its node and link).
 
 The host joins the chunks in order until it sees LAST.
 
@@ -157,6 +199,8 @@ this library.
 |---|---|---|
 | PING, id 7 | `FE 05 07 00 FD AE` | `7E FE 7D 25 7D 27 7D 20 FD AE 7E` |
 | HELLO, id 1 | `FE 01 01 00 4C 99` | |
+| STATE, id 4 | `FE 06 04 00 F1 6B` | |
+| STATE_REPLY "wifi=on\n", id 4, LAST | `FE 87 04 01 77 69 66 69 3D 6F 6E 0A EB DC` | |
 | REPLY "OK", id 7, LAST | `FE 82 07 01 4F 4B 28 59` | |
 | LOG_LEVEL 3 (info), id 2 | `FE 03 02 00 03 78 6C` | |
 | STAT_PUSH 1000 ms, id 3 | `FE 04 03 00 E8 03 6E EC` | `7E FE 7D 24 7D 23 7D 20 E8 7D 23 6E EC 7E` |
@@ -177,8 +221,9 @@ Line frames keep flowing in both directions the whole time.
 ## Rules for a firmware
 
 - Check every frame from the host with `control_frame_parse()` **before** treating it as line data.
-- Answer every request with the same id: one HELLO_REPLY, one or more REPLY chunks ending in
-  LAST, or one NAK.
+- Answer every request with the same id: one HELLO_REPLY, one STATE_REPLY, one or more REPLY
+  chunks ending in LAST, or one NAK.
+- Set ERROR on the last REPLY chunk of a command that was not carried out.
 - Unknown type: NAK `UNKNOWN_TYPE`. Never send it to the line.
 - After HELLO: log level off, statistics push off. A new host starts quiet.
 - Frames with id 0 (LOG, STAT, EVENT) may come at any time, between the chunks of a reply too.
