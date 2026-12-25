@@ -171,7 +171,7 @@ own session).
 | 7 | USB_HOST_LOST | no (defined, never sent) | no | meant for the NEXT host, in its log |
 | 16 | WIFI_CONNECTING | yes, WiFi mode only | no | `ssid=` |
 | 17 | WIFI_UP | yes, WiFi mode only | no | `ip= rssi=` |
-| 18 | WIFI_DOWN | yes, WiFi mode only | no | state |
+| 18 | WIFI_DOWN | yes, WiFi mode only | no | state; or `join failed ssid="<name>" reason=<n>` when a network tried with WIFI JOIN did not join (what was stored is kept) |
 | 19 | TCP_LISTENING | yes, WiFi mode only | no | `port=` |
 | 20 | TCP_PEER_CONNECTED | yes, WiFi mode only | no | `peer=ip:port`, or `host= port=` |
 | 21 | TCP_PEER_LOST | yes, WiFi mode only | no | line frames go to USB again |

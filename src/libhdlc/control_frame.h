@@ -123,7 +123,7 @@ extern "C"
  * firmwares never use the same code for different things. */
 #define CONTROL_FRAME_EVENT_WIFI_CONNECTING    16u /**< station begins; text ssid= */
 #define CONTROL_FRAME_EVENT_WIFI_UP            17u /**< got an IP; text ip= rssi= */
-#define CONTROL_FRAME_EVENT_WIFI_DOWN          18u /**< network lost or turned off; text = state */
+#define CONTROL_FRAME_EVENT_WIFI_DOWN          18u /**< lost, off, or a WIFI JOIN failed; see text */
 #define CONTROL_FRAME_EVENT_TCP_LISTENING      19u /**< server socket open; text port= */
 #define CONTROL_FRAME_EVENT_TCP_PEER_CONNECTED 20u /**< peer on; text peer=ip:port or host= port= */
 #define CONTROL_FRAME_EVENT_TCP_PEER_LOST      21u /**< peer gone; line frames go to USB again */
