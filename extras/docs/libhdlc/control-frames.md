@@ -148,6 +148,7 @@ Keys with the same meaning in every firmware. Words are lower case.
 | `hostname` | the name it answers to on the network |
 | `baud` | the line's bit rate now |
 | `log` | the log level the host set, 0 to 5 |
+| `wifi_reason` | why the network was last lost or refused: the WiFi chip's reason number (on the ESP32, from `esp_wifi_types_generic.h`: 8: the board left the network itself, 15: 4-way handshake timeout, 201: network not found), 0 when it never happened. XMSGGW 0.4.0 did not send it |
 
 Each firmware adds keys of its own after these and lists them in its own documentation (HDLCGW:
 the TCP link, MIRROR and WIRELESS; XMSGGW: its node and link).
