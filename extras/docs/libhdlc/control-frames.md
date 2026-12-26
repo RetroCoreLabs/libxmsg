@@ -112,6 +112,14 @@ REPLY frames of up to its chunk size (HDLCGW: 512 bytes):
 - the **last** chunk has the LAST flag (bit 0). It can be empty;
 - when the command failed or was refused, the last chunk also has ERROR (bit 1).
 
+**A slow command sends its first chunk at once.** A command that is silent for seconds while it
+works (HDLCGW and XMSGGW: `WIFI SCAN`, where the radio listens on every channel for about 3 s and
+up to 20 s) prints one line saying so and sends it as a chunk without LAST before it starts.
+So a host has two waits: a short one for the reply to **begin** (2 s is plenty), and, once a
+chunk has come, a long one for LAST (30 s from the request). A chunk in hand means the firmware
+is working on the rest. No answer at all within the short wait means the request or the reply
+was lost.
+
 **ERROR is the outcome of the command. A host reads the flag, never the words of the answer.**
 It is set when the line was not carried out: no such command, a wrong or missing argument,
 something the firmware refuses now, or a thing that was tried and did not work. It is clear when
@@ -225,6 +233,8 @@ Line frames keep flowing in both directions the whole time.
 - Answer every request with the same id: one HELLO_REPLY, one STATE_REPLY, one or more REPLY
   chunks ending in LAST, or one NAK.
 - Set ERROR on the last REPLY chunk of a command that was not carried out.
+- Before a command goes silent for more than a second, send what it has printed so far as a
+  chunk without LAST (see "Replies in chunks").
 - Unknown type: NAK `UNKNOWN_TYPE`. Never send it to the line.
 - After HELLO: log level off, statistics push off. A new host starts quiet.
 - Frames with id 0 (LOG, STAT, EVENT) may come at any time, between the chunks of a reply too.
