@@ -26,8 +26,8 @@ xmsg_node_tick(&node, now_ms);
 
 ## How this code was written
 
-Some of the code in this repository was written with the help of AI, mostly Claude (Anthropic).
-Ronny Hansen directs the work, tests it against real hardware and emulators, and is responsible for
+Most of the code in this repository was written by Ronny Hansen and improved with the help of AI.
+He directs the work, tests it against real hardware and emulators, and is responsible for
 what is in the repository. We say so plainly so you know what you are using.
 
 ## Why it exists
@@ -156,7 +156,7 @@ flowchart TB
 Messages between programs on one emulated machine stay inside ndmonlib and use none of this
 repository. Only `mon_xmsg_net`, a separate library inside ndmonlib, links libxmsg, and it is
 built only when ndmonlib's `NDMONLIB_WITH_LIBXMSG` option is on. ndmonlib keeps no sockets: the
-host program owns the transport. ndmonlib's `docs/plan-xmsg.md` says what is built there.
+host program owns the transport. ndmonlib's own documentation says what is built there.
 
 A change in libxmsg can therefore reach sintranx, nd100x and nd500x through ndmonlib.
 
@@ -183,7 +183,7 @@ the server answering a real SINTRAN's own file requests.
 - **TCP transport** (`xmsg::tcp`): tested between two library nodes, not yet against nd100x.
 - **Tests:** 35 tests with libcosmos on; 31 pass and 4 need a running nd100x and skip. The GitHub
   build passes on Linux, Windows (MinGW) and macOS.
-- **Still to come:** the ESP32 and Pico examples in this repository, the file server on a board
+- **Not there yet:** the ESP32 and Pico examples in this repository, the file server on a board
   (XMSGGW), and the FTP command core.
 
 ## Current limitations

@@ -30,7 +30,7 @@ terminals talk this way; a gateway built on this library lets a PC take part.
 
 ## Status
 
-It is versioned with libxmsg. Measured on 2026-11-09, before the move:
+It is versioned with libxmsg. Measured before the move:
 
 - unit tests pass on Windows (gcc, w64devkit) and Linux (gcc, Ubuntu): 7 test programs, over
   20000 checks;
@@ -87,7 +87,7 @@ the whole-byte fast path changes nothing.
   lists the two details kept from it on purpose.
 - The whole-byte receive table, the closing-flag alignment check and the bit-group encoder come
   from RC422Dev, measured on the Pico at 983000 bit/s.
-- The byte-stream engine and its tests come from libxmsg (2026-11-09), which mirrors RetroIO.Hdlc.
+- The byte-stream engine and its tests come from libxmsg, which mirrors RetroIO.Hdlc.
 - control_frame and ring_buffer come from HDLCGW.
 
 ## Licence

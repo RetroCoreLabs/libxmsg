@@ -4,8 +4,8 @@
  * SPDX-License-Identifier: MIT
  * Copyright (c) 2026 Ronny Hansen
  *
- * Step 3 of extras/docs/cosmos/file-server-design.md (section 5). Two real libxmsg nodes back to
- * back: node 100 carries FA clients (fa_client.h), node 102 the file server on its node
+ * Our client against our server (extras/docs/libraries/libcosmos.md). Two real libxmsg nodes back
+ * to back: node 100 carries FA clients (fa_client.h), node 102 the file server on its node
  * (fa_server_xmsg.h) with a small file store in memory. The store is the test's own; it stands
  * for the program's storage, which the server never sees inside.
  *

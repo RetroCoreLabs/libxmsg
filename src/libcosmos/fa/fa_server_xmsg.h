@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: MIT
  * Copyright (c) 2026 Ronny Hansen
  *
- * The small connector of extras/docs/cosmos/file-server-design.md, section 3 (cosmos::server_xmsg):
+ * The small connector of the server to a libxmsg node (cosmos::server_xmsg):
  *
  *  - The program's node callback `on_letter` hands every port-0 letter to fa_server_xmsg_offer().
  *    A letter for *FA-SERVER takes a seat, and the seat gets its own XmsgSession, whose port is

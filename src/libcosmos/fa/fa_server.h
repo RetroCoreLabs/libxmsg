@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: MIT
  * Copyright (c) 2026 Ronny Hansen
  *
- * The design: extras/docs/cosmos/file-server-design.md. In short:
+ * The design (extras/docs/libraries/libcosmos.md), in short:
  *
  *  - The server does not know how messages travel. The carrier (a libxmsg node, or ndmonlib's
  *    own XMSG ports) hands it the connect letter and every later message body, and sends what

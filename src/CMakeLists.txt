@@ -140,7 +140,7 @@ target_link_libraries(xmsg PUBLIC hdlc::hdlc PRIVATE house_warnings)
 add_library(xmsg::xmsg ALIAS xmsg)
 
 # ---------------------------------------------------------------------------------------------
-# libcosmos: COSMOS file access (extras/docs/cosmos/file-server-design.md, section 3)
+# libcosmos: COSMOS file access (extras/docs/libraries/libcosmos.md)
 # ---------------------------------------------------------------------------------------------
 # Split so a program takes only the side it needs (Ronny, 2026-12-07):
 #   cosmos::common  QFORM, the password fold, the FA message layouts and text forms. Needs nothing.

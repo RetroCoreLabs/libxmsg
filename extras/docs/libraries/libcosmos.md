@@ -90,11 +90,10 @@ ports, and call `fa_server_xmsg_offer()` from the node's `on_letter`. See
 - The client was checked live on D100: files read byte for byte, a full listing of 253 files,
   listings filtered by name or type, a file overwritten with 2000, 3000 and then 500 bytes and
   read back each time, and 0-byte files read as empty.
-- A real SINTRAN (RetroCore's D100, on a private copy of its disc) was the client of our server on
-  9 December 2026: `LIST-FILES` listed both files we serve, `COPY-FILE` read one (3,000 bytes; the
+- A real SINTRAN (RetroCore's D100, on a private copy of its disc) was the client of our server:
+  `LIST-FILES` listed both files we serve, `COPY-FILE` read one (3,000 bytes; the
   bytes were not compared on our side), and `COPY-FILE` wrote one that our server saved,
-  identical byte for byte to the file it had served. Each run found things the captures had not
-  shown; they are in the [design document](../cosmos/file-server-design.md#54-step-4-results-9-december-2026).
+  identical byte for byte to the file it had served.
 
 ## What is not finished
 

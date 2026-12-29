@@ -4,8 +4,8 @@
  * SPDX-License-Identifier: MIT
  * Copyright (c) 2026 Ronny Hansen
  *
- * Step 2 of extras/docs/cosmos/file-server-design.md: every client message of the five captures
- * in vectors/fa_*.h is fed to our server, and what the server sends must be the real server's
+ * The server against the captures (extras/docs/libraries/libcosmos.md): every client message of
+ * the five captures in vectors/fa_*.h is fed to our server, and what the server sends must be the real server's
  * messages, byte for byte and in order. The storage answers from the capture: the file's bytes,
  * its object entries and its directory entry are what the real server sent, so what is tested is
  * where the server puts them, its counters, tokens and replies.

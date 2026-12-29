@@ -73,8 +73,6 @@ function that sends a body to the client. ndmonlib's network side does this on i
 
 ## Where to look next
 
-- The proof, step by step, and the measured details of a real server's answers:
-  [file server design](../cosmos/file-server-design.md).
 - A complete working server and a slow-storage variant: `extras/tests/test_cosmos_loop.c`; the
   storage it uses is in `extras/tests/fa_test_store.h`.
 - [libcosmos](libcosmos.md) and the header `fa_server.h`.

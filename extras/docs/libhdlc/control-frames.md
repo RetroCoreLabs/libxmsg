@@ -29,7 +29,6 @@ The old way was to type ESC ESC ESC to drop into a text console. That takes the 
 of forwarding, stops the line traffic, and leaves the PC scraping text meant for a person. Control
 frames replace it. A control frame travels on the same byte-stuffed channel as a data frame, but
 the firmware **keeps it**. It never reaches the line, and line traffic carries on around it.
-(Ronny's decision, 2026-11-08.)
 
 ## How a control frame is told apart from a data frame: two locks
 
@@ -73,7 +72,7 @@ Inside the byte stuffing. Multi-byte numbers are little-endian (low byte first).
 | 1 | type | message type. Bit 7 clear = host to firmware, bit 7 set = firmware to host |
 | 2 | id | request id 1..255, chosen by the host and copied into every reply to that request. 0 = not a reply to anything (log, statistics, events) |
 | 3 | flags | bit 0 LAST, bit 1 ERROR, bits 4..7 chunk counter |
-| 4.. | payload | 0 to `CONTROL_FRAME_MAX_PAYLOAD` bytes: `BYTE_FRAME_MAX` minus 6, so 4106 with the default 4112 (1018 until 2026-11-16, when the limit was 1024). How much a firmware puts in one REPLY chunk is its own choice (HDLCGW: 512) |
+| 4.. | payload | 0 to `CONTROL_FRAME_MAX_PAYLOAD` bytes: `BYTE_FRAME_MAX` minus 6, so 4106 with the default 4112. How much a firmware puts in one REPLY chunk is its own choice (HDLCGW: 512) |
 | last 2 | check | the un-inverted CRC over everything before it, low byte first |
 
 `control_frame_build()` writes this and `control_frame_parse()` reads it back. The payload pointer
@@ -165,8 +164,7 @@ The host joins the chunks in order until it sees LAST.
 
 ### Event codes
 
-Checked against the source of each firmware on 2026-11-09 (RC422Dev at commit 765d7df, by its
-own session).
+Checked against the source of each firmware.
 
 | Code | Name | HDLCGW sends it | RC422Dev sends it | Text |
 |---|---|---|---|---|

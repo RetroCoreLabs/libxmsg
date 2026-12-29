@@ -1,6 +1,6 @@
 /*
  * test_nd100x_fa_server.c - our COSMOS file server on a running SINTRAN machine's line: SINTRAN is
- * the client (design step 4, extras/docs/cosmos/file-server-design.md, section 5).
+ * the client.
  *
  * SPDX-License-Identifier: MIT
  * Copyright (c) 2026 Ronny Hansen
