@@ -713,7 +713,7 @@ static void write_up_to_the_request(void)
     feed(14);
 }
 
-/* BUGS.md S4. A data message the client sends again (it did not see our ack) must not be taken
+/* defect S4. A data message the client sends again (it did not see our ack) must not be taken
  * as the block's next half: the write would run on the first half twice. The ack is sent again
  * and nothing else changes. What a real server answers is NOT measured; the same ack again is
  * the choice that changes nothing, as for a repeated request. */

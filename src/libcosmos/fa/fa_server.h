@@ -99,7 +99,7 @@ typedef struct FaServerJob
     char name[FA_SERVER_NAME_MAX]; /**< OPEN: the file without quotes; NEXT_ENTRY: the name typed */
     bool create;                   /**< OPEN: the name came in quotes (create the file) */
     char access;                   /**< OPEN: the character after the apostrophe: 'W' write;
-                                         '.', 'T', 'U' seen on reads (BUGS.md C1); 'V'
+                                         '.', 'T', 'U' seen on reads (defect C1); 'V'
                                          from D100's COPY-FILE (live, 9 December 2026) */
     uint16_t open_option;          /**< OPEN: field 3 when sent (0001 on a write), else 0 */
     uint32_t value;                /**< block number, block size, length, index, as named above */
@@ -198,7 +198,7 @@ typedef struct FaServerConfig
     /** Our first conversation number; it counts up by one per conversation. Real servers'
      *  numbers are small (0004, 003F, 0042 to 0046 in the captures) and a live D100 ignored a
      *  confirm carrying 0E02 (xmsg-decode skill). What a real server does when the number
-     *  grows large is not known (BUGS.md S1). */
+     *  grows large is not known (defect S1). */
     uint16_t first_conversation;
     /** Token on our replies and first data messages. MEASURED 90BB (D102, four captures) and
      *  9081 (D100); how a real server picks it is NOT known, so the program chooses. */

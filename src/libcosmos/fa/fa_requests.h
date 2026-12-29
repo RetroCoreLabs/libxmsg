@@ -108,7 +108,7 @@ size_t fa_build_reserve(uint8_t *out, size_t cap, const FaEnvelope *env, uint16_
  * @brief Open for reading (op 05): F2 0002 <string "<spec>'."> F2 00FF.
  *
  * The character after the apostrophe: RetroIO's live-proven reader sends "."; the D100 client
- * in the captures sent ".", "T" and "U" (BUGS.md C1: not understood). "." is sent.
+ * in the captures sent ".", "T" and "U" (defect C1: not understood). "." is sent.
  * @param spec The file as the server names it: "(USER)NAME:TYPE", or "NAME:TYPE".
  * @return Bytes written, or 0 when the specification is longer than 253 characters.
  */

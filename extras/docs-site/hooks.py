@@ -1,6 +1,6 @@
 """MkDocs hook for the libxmsg site: links to files that are not pages go to GitHub.
 
-The hand-written pages (the README, the guides, BUGS.md) link to source files, folders,
+The hand-written pages (the README, the guides) link to source files, folders,
 LICENSE and the .github documents with paths relative to the repository. On github.com those
 work; on the site they would be dead. This hook rewrites each relative link whose target is
 not a page of the site to the same file on GitHub (blob/main/<path>, or tree/main/<path> for

@@ -188,8 +188,6 @@ the server answering a real SINTRAN's own file requests.
 
 ## Current limitations
 
-Each has an entry in [extras/BUGS.md](extras/BUGS.md) with what is known and what is not.
-
 - **B1:** TAD break strategies 2 to 6 and 8, and a mixed strategy 7 table, are not implemented.
 - **C1, C2:** two details of the COSMOS file client are not understood: the character after the
   apostrophe in a file name sent to open a file for reading, and the short-acknowledgement counter

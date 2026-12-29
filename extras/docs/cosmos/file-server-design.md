@@ -203,7 +203,7 @@ serves files pays only for the server code it calls.
   (same confirm, no new seat); a repeated request (same answer, no second storage call); a full
   server; a request it does not know; a message for no conversation. Clang with warnings as
   errors, and the address and undefined-behaviour checkers: clean.
-- **What it does not do yet:** BUGS.md S1 to S4. Anything no capture shows is acknowledged and
+- **What it does not do yet:** defects S1 to S4. Anything no capture shows is acknowledged and
   never answered, so it fails where it can be seen instead of being answered with a guess.
 - **A disagreement found on the way:** the listing capture's walk cursor counts 0001, 0002, ...
   (the next object index), as `fa_requests.h` says. The xmsg-decode notes say the cursor stays
@@ -246,7 +246,7 @@ serves files pays only for the server code it calls.
 - **What the lost frames did NOT test:** the link layer (LAPB) put back every lost and doubled
   frame by itself. In every run the connector's own counters stayed at 0: no frame sent again
   after XENSE, a peer restart or an acknowledgement timeout, and no stale data message dropped.
-  Those paths are written but not yet exercised by any test (BUGS.md S4).
+  Those paths are written but not yet exercised by any test (defect S4).
 - **Also run:** clang with warnings as errors under WSL, and the whole suite there and with
   MinGW: 34 tests, 31 pass, 3 skipped (they need a running nd100x).
 
@@ -267,8 +267,8 @@ What the real SINTRAN does that the captures did not show, each one found by a f
 
 - The open names the file with the user in front: `(SYSTEM)RCLIVE:TXT`. The captured opens
   never had it. The server now splits it off into the job's user.
-- The read uses the access character `V`, the write `E` or `2`. (BUGS.md C1 lists the characters
-  seen; these are new.)
+- The read uses the access character `V`, the write `E` or `2`. (Defect C1: the characters
+  seen before were others; these are new.)
 - To create, the quotes can sit after the user: `(SYSTEM)"RCWRITE:TXT"`. The first write open was
   `(SYSTEM)"RCWRITE:TXT"` with access `E` and we answered "no such file" (46); SINTRAN then
   sent a second open, which our server logged as a create, and the write went through. Why
@@ -282,7 +282,7 @@ Both fixes have a loop test that fails without the fix (checked by turning the f
 
 Not run: the link was never made to lose frames in this step, so the resend paths were
 untested then. Since then (9 December 2026) the peer-restart resend has a test; the XENSE,
-no-acknowledgement and stale-data paths do not (BUGS.md S4).
+no-acknowledgement and stale-data paths do not (defect S4).
 
 ### 5.5 The real server's directory entries (9 December 2026)
 
@@ -334,7 +334,7 @@ file-information header (90 vs 93), the device word 0240 and 45F0 vs 45F1.
 
 Everything below is retroio's answer from a read of its own code (paths relative to RetroIO's
 `src/`). I have NOT checked the file and line citations, except the short-acknowledgement record
-(BUGS.md line 121 and `FaClientConversation.cs:298`, which I read). "Tested" means an in-memory
+(`FaClientConversation.cs:298`, which I read). "Tested" means an in-memory
 unit test exists; whether a live test passed recently is unverified.
 
 - **Server:** exists, `FaServer` in `RetroIO.Protocols.Xmsg.Servers/src/Fa/FaServer.cs`, name
@@ -360,7 +360,7 @@ unit test exists; whether a live test passed recently is unverified.
 - **Token:** always a fixed 0x9081 (0x909E was seen in a create capture); the last data message
   carries 0x0001. Their comment says the meaning is unknown.
 - **Short acknowledgement counter:** starts at 1, steps (n+1) and 0x7F, so bit 7 is never set;
-  RetroIO's BUGS.md says D100's own server went 7E 7F 00 01 in a live listing on 1 December 2026.
+  RetroIO's notes say D100's own server went 7E 7F 00 01 in a live listing on 1 December 2026.
   retroio has no raw capture of it (decoded text only), and I have not seen one. Our client and
   server still count as an 8-bit number (C2, S2).
 - **Conversation numbers:** start at 0x0042 (inferred), wrap after 0x00FF (a choice, not measured);
@@ -498,15 +498,14 @@ connect letter's embedded header) and 07F0 to 982A. The earlier off-by-one was t
 
 Where the steps stand (9 December 2026): steps 1 to 4 are done. Step 5: sintranx's adapter in
 ndmonlib exists and runs on libxmsg (their report, not checked here); the capture of a real
-SINTRAN file server for what the five captures do not show is still to do (BUGS.md S3), and
+SINTRAN file server for what the five captures do not show is still to do (defect S3), and
 sintranx has asked for whole raw messages in section 5.5. Step 6, the board, is not started.
 
 ## 6. Not known yet
 
 - How the real server behaves when two clients read the same file, or a client disappears
   midway; how long it keeps a seat. A board needs a rule for the second.
-- An open client defect that matters here too: C2 (the short-acknowledgement counter past 127),
-  in `extras/BUGS.md`.
+- An open client defect that matters here too: C2 (the short-acknowledgement counter past 127).
 - Which SINTRAN errors a board should give for its own failures (card removed, card full).
 
 ## 7. What RetroIO's server says (the retroio session, 2026-12-07)

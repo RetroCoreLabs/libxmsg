@@ -1,6 +1,6 @@
 # TAD: terminal sessions
 
-What SINTRAN's CONNECT-TO uses. Open gap: B1 in [BUGS.md](../../../extras/BUGS.md).
+What SINTRAN's CONNECT-TO uses. Open gap: B1 in [Current limitations](../../../README.md#current-limitations).
 
 | File | What it does |
 |---|---|

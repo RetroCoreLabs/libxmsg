@@ -364,7 +364,7 @@ static void run_until_done(unsigned clients, uint32_t limit)
     } while (!all && s_now < end);
     if (!all)
     {
-        /* BUGS.md T1: say where the run stopped, so a timeout on a CI runner leaves a trace. */
+        /* defect T1: say where the run stopped, so a timeout on a CI runner leaves a trace. */
         printf("  STALL after %u ms (%s): clients ready %d, server ready %d; datagrams in %u "
                "(clients), "
                "%u (server); acks in %u, %u; server frames out %u, letters %u, resends %u\n",
@@ -378,7 +378,7 @@ static void run_until_done(unsigned clients, uint32_t limit)
     {
         if (s_sink[i].done_calls != 0 && s_sink[i].result == XMSG_ETIMEDOUT)
         {
-            /* BUGS.md T1: a client gave up with "no answer". Say what each link did, so a failure
+            /* defect T1: a client gave up with "no answer". Say what each link did, so a failure
              * on a CI runner shows whether the link lost frames or the file server did. */
             printf("  CLIENT %u TIMED OUT at %u ms (%s); client link %s: in %u out %u retrans %u "
                    "t1 %u rej %u/%u dup %u; server link %s: in %u out %u retrans %u t1 %u rej "
@@ -473,7 +473,7 @@ static void a_file_is_read_whole(bool tcp, const TestFaults *faults)
 
 /* The client's node asks for a count reset (a reachability request, xmsg_node_resync) while the
  * server still has frames of the read to send. The server's node then sees the peer restart
- * and the connector sends again what was in flight (BUGS.md S4: this path had never run). The
+ * and the connector sends again what was in flight (defect S4: this path had never run). The
  * file must still come whole, and the resend counter must show the path was taken. */
 static void a_peer_restart_mid_transfer_is_survived(void)
 {
@@ -491,7 +491,7 @@ static void a_peer_restart_mid_transfer_is_survived(void)
     CHECK_EQ(xmsg_node_resync(&s_a, SERVER_NODE, s_now), XMSG_OK);
     run_until_done(1, 60000u);
     /* The connector sent again what was in flight when the count was reset. The node saw a
-     * restart, not a XENSE refusal: that path (port_on_error) is still untested (BUGS.md S4). */
+     * restart, not a XENSE refusal: that path (port_on_error) is still untested (defect S4). */
     CHECK(s_srv.stats.resends >= 1u);
     CHECK_EQ(s_b.stats.xense_in, 0u);
     CHECK_EQ(s_sink[0].done_calls, 1);
@@ -569,7 +569,7 @@ static void a_restart_asked_by_the_server_is_survived(unsigned at_frame)
 
 /* Everything the client node writes back is held for longer than the server's acknowledgement
  * timeout, in the middle of a read. The server's connector has no acknowledgement for the frame
- * it has out, so it sends the frame again (BUGS.md S4: this path had never run). The file must
+ * it has out, so it sends the frame again (defect S4: this path had never run). The file must
  * still come whole, and the resend counter must show it was the timeout, not a restart or XENSE. */
 static void a_late_acknowledgement_makes_the_server_send_again(void)
 {
@@ -623,7 +623,7 @@ static FaServerXmsgPort *port_with_a_frame_out(void)
 }
 
 /* The peer's node refuses a frame of the read with XENSE, as a real ND does when the count of
- * the frame is ahead of what it expects (BUGS.md S4: the connector's XENSE path had never run).
+ * the frame is ahead of what it expects (defect S4: the connector's XENSE path had never run).
  * Our own node never sends XENSE, so the refusal is handed to the port as the node hands it on
  * (the way test_tad_asker.c does it for the asker). The frame must go again and the file must
  * still come whole. */
@@ -695,7 +695,7 @@ static bool step_and_refuse_the_frame_just_sent(void)
 /* A XENSE datagram that really arrives: the client's node puts the 14-byte error frame (subtype
  * 0x07, Flags2 XENSE, the refused number in Flags1) on its link, and the server's node reads it
  * itself, counts it, steps its count and tells the port. This covers what the tests above skip
- * by calling the port directly: the node's own handling of the datagram (BUGS.md S4, "a real
+ * by calling the port directly: the node's own handling of the datagram (defect S4, "a real
  * XENSE datagram arriving through the node").
  * The read is NOT run to the end: our client's node never falls behind, so the refusal is a lie
  * about its state. It has really taken the frame, and the stepped-back count makes it see
@@ -756,7 +756,7 @@ static void a_real_xense_datagram_is_taken_by_the_node_and_the_port(void)
 
 /* The frame is refused with XENSE again and again. The connector sends it again
  * FA_SERVER_XMSG_XENSE_TRIES times and then gives it up and counts it, so a peer that never
- * accepts a count cannot hold the port for ever (BUGS.md S4). What the client does afterwards
+ * accepts a count cannot hold the port for ever (defect S4). What the client does afterwards
  * is not asserted here: the data message is gone, so the read cannot finish by itself. */
 static void a_frame_refused_again_and_again_is_given_up(void)
 {
@@ -803,7 +803,7 @@ static FaServerXmsgPort *port_that_is_idle(void)
 }
 
 /* A data message that belongs to a request the seat has moved past is dropped, not sent: its
- * bytes come from the seat's block, which now holds other bytes (BUGS.md S4: this path had never
+ * bytes come from the seat's block, which now holds other bytes (defect S4: this path had never
  * run). The natural cause is an answer repeated for a repeated request, which the loop here does
  * not produce, so the stale message is put in the port's queue by the test and the port is
  * asked to send. Nothing may go out, the drop must be counted, and the read must go on. */

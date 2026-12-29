@@ -62,7 +62,7 @@
  *    04 13 07 0001 FF x16 (strategy 7, BRKMAX 1, every character), and after the first byte
  *    D100 switches to strategy 0. Strategies 2..6, 8 and a mixed table are not implemented: the
  *    BMMX is logged as an ERROR, counted in stats.unknown_break_strategy, and input is cut only
- *    at BRKMAX (extras/BUGS.md B1).
+ *    at BRKMAX (defect B1).
  *
  * Our own choices, not wire facts: the asker keeps ONE frame unacknowledged at a time, so a
  * frame the host refuses with XENSE is simply rebuilt and sent again at the stepped-down number

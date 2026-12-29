@@ -11,7 +11,7 @@
 **                                                                       **
 ** Use it where ring_buffer cannot be used: on the Raspberry Pi Pico     **
 ** (RC422Dev's FreeRTOS has mutexes switched off, so ring_buffer has no  **
-** lock there - BUGS.md L-PICO) and from an interrupt handler on any     **
+** lock there - defect L-PICO) and from an interrupt handler on any     **
 ** platform. Ronny's choice, 2026-11-09.                                 **
 **                                                                       **
 ** TWO WRITERS (or two readers) AT ONCE CORRUPT IT. Nothing checks this. **

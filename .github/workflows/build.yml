@@ -94,7 +94,7 @@ jobs:
         run: cmake --build build --parallel
       - name: Test
         run: ctest --test-dir build --output-on-failure
-      # BUGS.md T1: cosmos_loop timed out once on this runner over TCP and is not understood.
+      # defect T1: cosmos_loop timed out once on this runner over TCP and is not understood.
       # Run it many times so a repeat shows how often, and the log shows where it stops.
       - name: Repeat the loop test (T1)
         if: always() # also when the plain Test step failed: that failure is what T1 is about

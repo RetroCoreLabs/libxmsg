@@ -70,5 +70,4 @@ libxmsg plays the wire between two machines.
 
 ## What is not finished
 
-The state of each library, and the defects by number, are in the [README](../../../README.md#status)
-and in [Known defects](../../BUGS.md). The page of each library says what its own gaps are.
+The state of each library, and the defects by number, are in the [README](../../../README.md#status). The page of each library says what its own gaps are.

@@ -91,4 +91,4 @@ reachable. Details: [Status in the README](../../../README.md#status).
 - **B1:** TAD break strategies 2 to 6 and 8, and a mixed strategy 7 table, are not implemented.
 - The ESP32 and Pico examples are still to come.
 
-All open defects: [Known defects](../../BUGS.md).
+All open defects: [Current limitations](../../../README.md#current-limitations).

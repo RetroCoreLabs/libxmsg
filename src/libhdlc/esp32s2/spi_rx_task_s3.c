@@ -16,7 +16,7 @@
 **    the S2 lldesc_t one: size 12 bits, length 12, owner bit 31.         **
 **  - The SPI slave itself has the same bits: dma_seg_trans_en and        **
 **    rx_eof_en (hal/esp32s3/include/hal/spi_ll.h).                       **
-** NOT VALIDATED ON A BOARD until the loopback test has run (BUGS.md B6). **
+** NOT VALIDATED ON A BOARD until the loopback test has run (defect B6). **
 **                                                                       **
 ** Ronny Hansen                                                          **
 ** SPDX-License-Identifier: MIT  Copyright (c) 2026 Ronny Hansen         **

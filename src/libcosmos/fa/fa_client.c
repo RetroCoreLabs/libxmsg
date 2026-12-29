@@ -92,7 +92,7 @@ static void enqueue_ack(FaClient *c, uint32_t now_ms)
 /* Can the source give both halves of the block about to be written? Asked BEFORE the block's
  * write request goes out: once a request is sent the server waits for the block's two data
  * messages, and a source that fails then leaves the file open on the server with its seat taken
- * (BUGS.md C3). The bytes are read into a scratch buffer and thrown away; the source is asked for
+ * (defect C3). The bytes are read into a scratch buffer and thrown away; the source is asked for
  * the same range again when the data message is built, which its contract already allows. */
 static bool source_has_block(FaClient *c)
 {
@@ -478,7 +478,7 @@ static bool take_walk_entry(FaClient *c, const FaReply *r)
 
 /*
  * A block the server refused with FA_ERR_PAGE_NOT_IN_FILE: a hole in the file. Ronny's decision
- * (2026-11-24, HDLCGW BUGS.md B4): deliver the block as zeros, cut at the file's length, and go
+ * (2026-11-24, HDLCGW defect B4): deliver the block as zeros, cut at the file's length, and go
  * on, so the copy has the file's full length. A PC file cannot hold a hole; SINTRAN's COPY-FILE
  * keeps it as one, so writing such a copy back makes the hole a page of zeros. MEASURED (D100,
  * HDLCGW bench 2026-11-24): no data message follows the refusal; stats.ignored stayed 0 for

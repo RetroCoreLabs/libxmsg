@@ -62,7 +62,7 @@
  * Until 2026-11-09 a chunk was a fixed 64 bytes: at 983000 that is 0.52 ms,
  * about 1900 driver transactions a second, and the task took 12.6 percent of
  * the CPU while sending mostly idle ones; with 10-byte frames both ways the
- * CPU had no headroom left for decoding plus USB (BUGS.md B4). At 9600 the
+ * CPU had no headroom left for decoding plus USB (defect B4). At 9600 the
  * old 64 bytes held the line 107 ms ahead; now it is about 13 ms. */
 #define CHUNK_MS         2u
 #define CHUNK_MIN        8

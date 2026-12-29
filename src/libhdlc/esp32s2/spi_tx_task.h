@@ -134,7 +134,7 @@ int spi_tx_task_push(const uint8_t *bytes, int n);
  *
  * For a sender that must not sleep in spi_tx_task_push() (the WiFi task:
  * while it sleeps there it reads nothing from the TCP socket and sends
- * nothing to it, BUGS.md T1/T2). Only that task and the console write the
+ * nothing to it, defect T1/T2). Only that task and the console write the
  * ring, so the room can only grow until the caller pushes.
  *
  * @param[in] n  Bytes the caller wants to push.

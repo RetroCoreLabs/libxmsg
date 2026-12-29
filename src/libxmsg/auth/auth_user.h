@@ -84,7 +84,7 @@ typedef struct AuthUserStore
      *  same amount of work as a real one. 0 (an old initialiser that stops at `save`) means
      *  AUTH_DEFAULT_ITERATIONS. A store with fewer rounds than the default and no value here
      *  makes an unknown name slower than a wrong password: 50 times on the ESP32 gateway, 6 s
-     *  in a task that has other work (HDLCGW BUGS.md B5). */
+     *  in a task that has other work (HDLCGW defect B5). */
     uint32_t dummy_iterations;
 } AuthUserStore;
 

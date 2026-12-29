@@ -71,5 +71,5 @@ path changes nothing.
 ## What is not finished
 
 - **L-PICO:** `ring_buffer` has no lock on the Raspberry Pi Pico. A Pico build that includes it
-  stops with an error; the Pico uses `spsc_ring`. See [Known defects](../../BUGS.md).
+  stops with an error; the Pico uses `spsc_ring`.
 - Every file compiles for the Pico's Cortex-M0+, but nothing has run on a Pico yet.

@@ -6,7 +6,7 @@
 
 What it writes (OUT is wiped first; it is build output, never committed):
   OUT/docs/index.md             the README
-  OUT/docs/extras/...           the hand-written guides and BUGS.md, at their own paths, so the
+  OUT/docs/extras/...           the hand-written guides, at their own paths, so the
                                 relative links between them keep working
   OUT/docs/<folder>/README.md   every folder's README, at its own path
   OUT/docs/api/index.md         the API index: every header, every call
@@ -570,8 +570,6 @@ def main():
         y.append('      - %s:' % label)
         for title, pg in group:
             y.append('          - "%s": %s' % (title, pg))
-    if 'extras/BUGS.md' in guides:
-        y.append('  - Known defects: extras/BUGS.md')
     with open(os.path.join(out, 'mkdocs.yml'), 'w', encoding='utf-8', newline='\n') as f:
         f.write('\n'.join(y) + '\n')
     print('%d header pages, %d calls, %d guide and folder pages -> %s' %

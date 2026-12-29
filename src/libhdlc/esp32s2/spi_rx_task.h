@@ -46,7 +46,7 @@ typedef struct
     uint32_t peeked;          /**< words taken from memory before the DMA closed
                                  their descriptor (far end stopped its clock) */
     uint32_t pass_gap_max_us; /**< longest time between two passes over the ring
-                                    (2026-11-09, BUGS.md T3: a gap longer than the
+                                    (2026-11-09, defect T3: a gap longer than the
                                     ring lets the DMA lap the task unseen) */
     uint32_t pass_gaps_over;  /**< passes more than SPI_RX_GAP_WARN_US apart */
     uint32_t desc_max;        /**< most descriptors taken in one pass (DESC_COUNT

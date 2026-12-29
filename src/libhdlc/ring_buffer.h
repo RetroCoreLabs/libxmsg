@@ -7,7 +7,7 @@
 ** size, given at init; no allocation after that.                        **
 **                                                                       **
 ** Raspberry Pi Pico: no lock is written for it yet, and a build for it  **
-** stops with #error rather than run with no lock (BUGS.md L-PICO).      **
+** stops with #error rather than run with no lock (defect L-PICO).      **
 **                                                                       **
 ** Ronny Hansen                                                          **
 ** SPDX-License-Identifier: MIT  Copyright (c) 2026 Ronny Hansen       **
@@ -20,7 +20,7 @@
 
 #if defined(ARDUINO_ARCH_RP2040) || defined(PICO_BUILD)
 /* Use spsc_ring.h there instead: one writer, one reader, lock-free. */
-#error "libhdlc ring_buffer has no lock on the Raspberry Pi Pico - BUGS.md L-PICO"
+#error "libhdlc ring_buffer has no lock on the Raspberry Pi Pico - defect L-PICO"
 #elif defined(ESP_PLATFORM)
 #include <freertos/FreeRTOS.h>
 #include <freertos/semphr.h>

@@ -75,14 +75,14 @@ static FaServerSeat *find_seat(FaServer *s, uint16_t conversation)
 
 /* A short ack for the message just received: 07A2 <client word> <count> 00 922A. The count
  * starts at 1 and goes up by one for every request and data message received (read capture:
- * 01 to 0F; write capture: one per request and one per data message). Past 127: BUGS.md S2. */
+ * 01 to 0F; write capture: one per request and one per data message). Past 127: defect S2. */
 static void send_ack(FaServer *s, FaServerSeat *seat, uint8_t *keep)
 {
     FaEnvelope e;
     uint8_t ack[FA_ENVELOPE_SIZE];
 
     /* 7E 7F 00 01: the real server's count wraps at 0x7F, bit 7 never set (raw trace of 226 acks,
-     * 9 December 2026; BUGS.md S2). */
+     * 9 December 2026; defect S2). */
     seat->ack_count = (uint8_t)((seat->ack_count + 1u) & 0x7Fu);
     e.type = FA_TYPE_SHORT_ACK;
     e.conversation = seat->client_word;
@@ -248,7 +248,7 @@ static void complete_job(FaServer *s, FaServerSeat *seat)
         /* A write is told by the 0001 in field 3 of the open (the capture's write), by W, or by
          * the create quotes. NOT only by W: a real D100 writes with E and 2 (live, 9 December
          * 2026), and an overwrite of a file that exists has a length the reply must not name.
-         * Whether a D100 write always carries field 3 is not measured (BUGS.md C1). */
+         * Whether a D100 write always carries field 3 is not measured (defect C1). */
         if (job->access != 'W' && job->open_option == 0u && !job->create && job->length != 0u)
         {
             qform_put_selector(&w, 3);
@@ -674,7 +674,7 @@ static void handle_request(FaServer *s, FaServerSeat *seat, const uint8_t *body,
         /* The request being worked on, sent again (the client did not see our ack, or is
          * impatient with a slow job): the ack again, nothing else. The job is not started a
          * second time, and a write waiting for its data keeps what it has taken. What a real
-         * server does is NOT measured (BUGS.md S4); the same ack is the choice that changes
+         * server does is NOT measured (defect S4); the same ack is the choice that changes
          * nothing. */
         if (!seat->answered && r.op == seat->op && r.seq == seat->seq &&
             r.env.counter == seat->req_counter)
@@ -899,7 +899,7 @@ int fa_server_letter(FaServer *s, uint32_t carrier_ref, const uint8_t *body, siz
     }
     if (seat == NULL)
     {
-        /* What a real server answers when full is NOT known (BUGS.md S1); nothing is sent. */
+        /* What a real server answers when full is NOT known (defect S1); nothing is sent. */
         s->stats.refused_full++;
         return -1;
     }

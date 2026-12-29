@@ -11,7 +11,7 @@
  * that every message our client sends equals the one the real D100 client sent, byte for byte.
  * Two kinds of byte may differ, both named where they are allowed:
  *   - the pad byte after F2 00FF: the real client sends whatever was in its buffer, we send 0;
- *   - the character after the apostrophe in an open (BUGS.md C1): the real client sent "T" and
+ *   - the character after the apostrophe in an open (defect C1): the real client sent "T" and
  *     "U" in these captures; we send ".", as RetroIO's live-proven reader does.
  * The captured LIST-FILES client also left bytes from an earlier use of its buffers behind the
  * first apostrophe of two fields: the remote user slot of the reserve ("SYS'EM'") and the name
@@ -535,7 +535,7 @@ static void check_client_message(const uint8_t *ours, size_t ours_len, const Xms
         }
         if (want[9] == 0x00 && want[10] == FA_OP_OPEN && !s_run.writing)
         {
-            CHECK_EQ(got[end - 1], '.'); /* BUGS.md C1 */
+            CHECK_EQ(got[end - 1], '.'); /* defect C1 */
             got[end - 1] = want[end - 1];
         }
     }
@@ -1070,7 +1070,7 @@ static void cancel_run(const FaVectorEvent *ev, size_t n, const char *spec, Canc
  * Its messages copy the captured server's (capture-read.txt): the confirm, the short ack, a
  * reply with the request's op and sequence, the two halves of a block. A refused block takes
  * the form of the captured refusal (capture-open-error.txt) with the chosen error. No capture
- * of a hole exists: D100's behaviour is as HDLCGW reported it (BUGS.md B4, 2026-11-24): the
+ * of a hole exists: D100's behaviour is as HDLCGW reported it (defect B4, 2026-11-24): the
  * read is refused and no data message follows. */
 #define HOLE_QUEUE 16
 
@@ -1258,7 +1258,7 @@ static void hole_run(const char *open_reply_hex, uint32_t refuse_mask, uint8_t e
 static const char k_open_17905[] =
     "07F00002810090BB920005920002F20002A20040F20003A4000045F1F200FF00";
 
-/* Ronny's decision 2026-11-24 (HDLCGW BUGS.md B4): a block refused with error 18 is a hole and
+/* Ronny's decision 2026-11-24 (HDLCGW defect B4): a block refused with error 18 is a hole and
  * arrives as zeros; the file keeps its full length. Blocks 3 and 8 (the last, cut at 17905) are
  * holes here; every other byte is the server's. */
 static void holes_arrive_as_zeros(void)
@@ -1468,7 +1468,7 @@ static void write_source_that_fails(void)
      * of a block BEFORE it sends the block's request, so block 1 is never announced: block 0
      * is finished, then close and release (no set end of file), session finished, and `done`
      * says XMSG_EIO. Before the fix the request had gone out, the client stopped at once and
-     * the file stayed open on the server with its seat taken (BUGS.md C3). */
+     * the file stayed open on the server with its seat taken (defect C3). */
     write_file_load();
     s_run = (Run){false, NULL, NULL, 0, false, true};
     cancel_run(k_fa_write_events, N_WRITE, "WRTEST1:OUT",

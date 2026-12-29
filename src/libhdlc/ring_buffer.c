@@ -4,7 +4,7 @@
 ** Ronny Hansen                                                          **
 ** SPDX-License-Identifier: MIT  Copyright (c) 2026 Ronny Hansen       **
 ***************************************************************************/
-/* On the Raspberry Pi Pico this file compiles to nothing: there is no lock for it yet (BUGS.md
+/* On the Raspberry Pi Pico this file compiles to nothing: there is no lock for it yet (defect
  * L-PICO), and ring_buffer.h stops any code that tries to USE the ring there. The rest of the
  * library still builds for the Pico. */
 #if !(defined(ARDUINO_ARCH_RP2040) || defined(PICO_BUILD))

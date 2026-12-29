@@ -482,7 +482,7 @@ static void take_break_setting(TadAsker *a, const TadMessage *m)
     if (strategy == 7 && m->len >= 19)
     {
         /* Only a table of all ones or all zeros is read: those two mean every character and no
-         * character whatever the bit order, which is not known (extras/BUGS.md B1). */
+         * character whatever the bit order, which is not known (defect B1). */
         bool ones = true;
         bool zeros = true;
         for (size_t i = 3; i < 19; i++)
