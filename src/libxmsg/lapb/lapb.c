@@ -239,10 +239,6 @@ int lapb_init(LapbLink *l, const LapbConfig *cfg, void *cb_ctx, LapbInfoCallback
     memset(l, 0, sizeof *l);
     l->cfg = *cfg;
     l->state = LAPB_DISCONNECTED;
-    /* A station that never sends a SABM has no half of its own to wait for; lapb_connect()
-     * clears this when a SABM goes out. */
-    l->our_sabm_acked = true;
-    l->peer_sabm_answered = false;
     l->peer_node = -1;
     l->reserved_slot = NO_SLOT;
     l->on_info = on_info;
@@ -253,9 +249,6 @@ int lapb_init(LapbLink *l, const LapbConfig *cfg, void *cb_ctx, LapbInfoCallback
 
 int lapb_connect(LapbLink *l, uint32_t now_ms)
 {
-    /* Our direction is now something to wait for; only the UA answering this SABM clears it.
-     * The peer's half is untouched: if it already answered our earlier SABM, that stands. */
-    l->our_sabm_acked = false;
     reset_variables(l);
     l->retry = 0;
     queue_unnumbered(l, (uint8_t)LAPB_U_SABM, true);
@@ -285,23 +278,21 @@ void lapb_force_down(LapbLink *l)
     l->ctl_count = 0;
     stop_t1(l);
     stop_t3(l);
-    l->our_sabm_acked = true;
-    l->peer_sabm_answered = false;
     set_state(l, LAPB_DISCONNECTED, "transport lost");
 }
 
 bool lapb_is_up(const LapbLink *l)
 {
-    /* Up once OUR SABM is answered by UA (or we never sent one and answered the peer's).
-     * The peer's SABM is NOT also required: SINTRAN's link handler (XHLIF, carved 2026-11-10,
-     * NDInsight SINTRAN/XMSG/DOC/HDLC-LINK-BRINGUP-STATES-2026-11-10.md) goes CALLING ->
-     * CONNECT on our SABM, CONNECT -> RUN on the next frame, and from then on has no reason
-     * to send a SABM of its own. Waiting for one left XMSGGW half up for 4 minutes after a
-     * reboot (live D100, 2026-11-09 23:52:46) while D100 sat in RUN. What must still wait is a
-     * station whose own SABM is unanswered: an ND in RUN that later receives that SABM kills
-     * and restarts its link (XHLIF RUN state, 143006), which is the "sent too early" fault the
-     * C# LapbLayer recorded on 2026-08-19. our_sabm_acked covers exactly that case. */
-    return l->state == LAPB_CONNECTED && l->our_sabm_acked;
+    /* Up after ONE exchange, whichever comes first: our SABM answered by UA, or the peer's
+     * SABM answered by our UA. Both lead to LAPB_CONNECTED, and nothing else does. SINTRAN's
+     * link handler (XHLIF, carved 2026-11-10, NDInsight
+     * SINTRAN/XMSG/DOC/HDLC-LINK-BRINGUP-STATES-2026-11-10.md) goes CALLING -> CONNECT on our
+     * SABM or our UA, CONNECT -> RUN on the next frame, and from then on has no reason to send
+     * a SABM or a UA of its own. Waiting for a second exchange left XMSGGW down for 4 minutes
+     * against D100 (2026-11-09, waiting for the peer's SABM) and for ever against the real
+     * ND-100 (2026-12-29, waiting for a UA to our own SABM and sending that SABM again, which
+     * kills a running ND's link: XHLIF RUN state, 143006). */
+    return l->state == LAPB_CONNECTED;
 }
 
 LapbState lapb_state(const LapbLink *l)
@@ -368,13 +359,8 @@ static bool acknowledge_through(LapbLink *l, uint8_t nr, uint8_t rejected_contro
     }
     if (l->va == l->vs)
     {
-        /* Everything acknowledged: stop retransmitting, start the idle keepalive. While our own
-         * SABM is unanswered T1 belongs to it and keeps its deadline (an RR from the peer is no
-         * answer to a SABM). */
-        if (l->our_sabm_acked)
-        {
-            stop_t1(l);
-        }
+        /* Everything acknowledged: stop retransmitting, start the idle keepalive. */
+        stop_t1(l);
         start_t3(l, now);
     }
     else
@@ -405,7 +391,6 @@ static void handle_unnumbered(LapbLink *l, const LapbFrameView *v, uint32_t now)
          * the link stays up. This completes the PEER's half of the bring-up only.
          */
         capture_node(l, v);
-        l->peer_sabm_answered = true;
         /* Answering the peer's SABM with UA is the ONE exchange that brings the link up; a SABM
          * of our own that went out before and got no UA is not waited for and never sent again.
          * SINTRAN's link handler goes CALLING -> CONNECT on our UA and CONNECT -> RUN on the RR
@@ -417,7 +402,6 @@ static void handle_unnumbered(LapbLink *l, const LapbFrameView *v, uint32_t now)
          * SABM), and the link never counted as up. The same on RetroCore D100, 2026-11-09, was
          * read then as "send it again until a UA comes", which only worked by killing D100's
          * link once more. */
-        l->our_sabm_acked = true;
         reset_variables(l);
         stop_t1(l);
         set_state(l, LAPB_CONNECTED, "SABM received");
@@ -428,9 +412,6 @@ static void handle_unnumbered(LapbLink *l, const LapbFrameView *v, uint32_t now)
 
     case LAPB_U_UA:
         capture_node(l, v);
-        /* OUR half completes here whatever the state is (measured: the peer's SABM moved us to
-         * CONNECTED 193 ms before the UA to our own SABM arrived). */
-        l->our_sabm_acked = true;
         if (l->state == LAPB_SABM_SENT)
         {
             reset_variables(l);
@@ -445,16 +426,9 @@ static void handle_unnumbered(LapbLink *l, const LapbFrameView *v, uint32_t now)
             stop_t3(l);
             set_state(l, LAPB_DISCONNECTED, "DISC acknowledged");
         }
-        else
-        {
-            /* Already connected through the peer's SABM: just tell the owner we are now up. T1
-             * was kept running only for our SABM; nothing else can be outstanding before up. */
-            if (lapb_outstanding(l) == 0)
-            {
-                stop_t1(l);
-            }
-            notify_state(l, "late UA completed our half");
-        }
+        /* Any other state: nothing. A UA while the link is up is the ND's answer to a UA or a
+         * SABM of ours that it got while it was calling; it is not an error and gets no answer
+         * (HDLC-LINK-BRINGUP-STATES section 7.3). */
         break;
 
     case LAPB_U_DISC:
@@ -491,7 +465,6 @@ static void handle_unnumbered(LapbLink *l, const LapbFrameView *v, uint32_t now)
         /* The peer rejected one of our frames: re-establish with a fresh SABM. */
         if (l->state == LAPB_CONNECTED)
         {
-            l->our_sabm_acked = false;
             reset_variables(l);
             queue_unnumbered(l, (uint8_t)LAPB_U_SABM, true);
             l->retry = 0;
@@ -839,7 +812,6 @@ static int on_t1_expiry(LapbLink *l, uint32_t now)
         if (l->cfg.reestablish_on_failure &&
             (l->state == LAPB_CONNECTED || l->state == LAPB_SABM_SENT))
         {
-            l->our_sabm_acked = false;
             reset_variables(l);
             queue_unnumbered(l, (uint8_t)LAPB_U_SABM, true);
             l->retry = 0;
@@ -869,14 +841,6 @@ static int on_t1_expiry(LapbLink *l, uint32_t now)
     switch (l->state)
     {
     case LAPB_CONNECTED:
-        if (!l->our_sabm_acked)
-        {
-            /* The peer's half is done, ours is not: send our SABM again. No I-frame has gone out
-             * (the owner sends only once the link is up), so this resets nothing in use. */
-            queue_unnumbered(l, (uint8_t)LAPB_U_SABM, true);
-            start_t1(l, now);
-            return 1;
-        }
         /* Poll-first recovery (spec 5.1): RR with P=1; the peer's N(R) or REJ drives go-back-N. */
         l->poll_outstanding_marker = true;
         queue_supervisory(l, ack_type(l), true);

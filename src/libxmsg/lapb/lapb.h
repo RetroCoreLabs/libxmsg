@@ -135,8 +135,6 @@ typedef struct LapbLink
 {
     LapbConfig cfg;
     LapbState state;
-    bool our_sabm_acked;          /**< our SABM has been answered (or we never sent one) */
-    bool peer_sabm_answered;      /**< we have answered the peer's SABM */
     bool was_up;                  /**< lapb_is_up() at the last state callback */
     uint8_t vs;                   /**< V(S): next I-frame to send */
     uint8_t vr;                   /**< V(R): next in-sequence I-frame expected */

@@ -387,6 +387,284 @@ static void our_sabm_is_not_sent_again_once_the_peer_sabm_is_answered(void)
     }
 }
 
+/* ------------------------------------------------- against the ND's own link rules */
+
+/*
+ * SINTRAN's HDLC link handler (XHLIF) as carved from the kernel: NDInsight
+ * SINTRAN/XMSG/DOC/HDLC-LINK-BRINGUP-STATES-2026-11-10.md, sections 4.2 to 4.4. Only what decides
+ * whether a link comes up and stays up:
+ *   CALLING  a SABM (P=1) or a UA (F=1) moves it to CONNECT and it answers with a UA; any other
+ *            frame is dropped and it sends its SABM again; so does its timer.
+ *   CONNECT  a SABM is answered with a UA again; any other frame moves it to RUN.
+ *   RUN      a SABM KILLS the link: back to CALLING with a SABM of its own. A UA is dropped.
+ *            It never answers a SABM, a DISC or a poll.
+ * A kill once the ND runs is the defect of 2026-12-29 (real ND-100, system 210): we sent our own
+ * SABM again every second after the ND had called us, and its link restarted for ever.
+ *
+ * Two ways of answering, and every case runs with both:
+ *   per frame   each frame that arrives is answered by the state it leaves the ND in. This is
+ *               what RetroCore D100 showed on 2026-11-09: our UA and RR drew a UA and an RR.
+ *   per pass    frames that arrive together are all taken first, and ONE frame is then built
+ *               from the state the ND ends in. Our UA and RR arrive back to back, so the ND is
+ *               in RUN before it builds anything and sends an RR and NO UA. MEASURED on the
+ *               real ND-100: only RRs came back, never a UA. That it is one pass over both
+ *               frames is the reading that fits, NOT read in the kernel code.
+ * The old code waited for that UA, which is why the real machine showed the fault and D100
+ * did not.
+ */
+typedef enum NdState
+{
+    ND_CALLING,
+    ND_CONNECT,
+    ND_RUN
+} NdState;
+
+typedef struct NdModel
+{
+    NdState state;
+    bool per_pass;     /* one answer for all frames that arrive together (see above) */
+    bool answer_due;   /* per pass: something arrived that the ND answers */
+    int kills;         /* SABMs received in RUN */
+    int sabms_sent;
+    uint32_t next_call; /* when the CALLING timer sends the next SABM */
+    uint8_t out[8][4];
+    int out_count;
+} NdModel;
+
+#define ND_NODE_HI 0x00
+#define ND_NODE_LO 0xD2 /* system 210 */
+
+static void nd_send(NdModel *nd, uint8_t address, uint8_t control)
+{
+    if (nd->out_count < 8)
+    {
+        nd->out[nd->out_count][0] = address;
+        nd->out[nd->out_count][1] = control;
+        nd->out[nd->out_count][2] = ND_NODE_HI;
+        nd->out[nd->out_count][3] = ND_NODE_LO;
+        nd->out_count++;
+    }
+    if (control == 0x3F)
+    {
+        nd->sabms_sent++;
+    }
+}
+
+static void nd_start(NdModel *nd, uint32_t now)
+{
+    bool per_pass = nd->per_pass;
+    memset(nd, 0, sizeof *nd);
+    nd->per_pass = per_pass;
+    nd->state = ND_CALLING;
+    nd_send(nd, 0x01, 0x3F);
+    nd->next_call = now + 1000;
+}
+
+/* The frame the ND builds in the state it is in: SABM calling, UA in CONNECT, RR in RUN. */
+static void nd_answer(NdModel *nd, uint32_t now)
+{
+    switch (nd->state)
+    {
+    case ND_CALLING:
+        nd_send(nd, 0x01, 0x3F);
+        nd->next_call = now + 1000;
+        break;
+    case ND_CONNECT:
+        nd_send(nd, 0x01, 0x73);
+        break;
+    case ND_RUN:
+        nd_send(nd, 0x09, 0x01); /* an RR is built only in RUN */
+        break;
+    }
+}
+
+static void nd_receive(NdModel *nd, const uint8_t *frame, size_t len, uint32_t now)
+{
+    uint8_t control = (len >= 2) ? frame[1] : 0;
+    bool answer = true;
+    switch (nd->state)
+    {
+    case ND_CALLING:
+        if (control == 0x3F || control == 0x73)
+        {
+            nd->state = ND_CONNECT;
+        }
+        break;
+    case ND_CONNECT:
+        if (control != 0x3F)
+        {
+            nd->state = ND_RUN;
+        }
+        break;
+    case ND_RUN:
+        if (control == 0x3F)
+        {
+            nd->kills++;
+            nd->state = ND_CALLING;
+        }
+        else
+        {
+            answer = false; /* in RUN a frame is not answered just because it arrived */
+        }
+        break;
+    }
+    if (!answer)
+    {
+        return;
+    }
+    if (nd->per_pass)
+    {
+        nd->answer_due = true;
+    }
+    else
+    {
+        nd_answer(nd, now);
+    }
+}
+
+static void nd_tick(NdModel *nd, uint32_t now)
+{
+    if (nd->state == ND_CALLING && now >= nd->next_call)
+    {
+        nd_send(nd, 0x01, 0x3F);
+        nd->next_call = now + 1000;
+    }
+}
+
+/* Carry frames both ways until neither side has one left. */
+static void nd_exchange(LapbLink *l, NdModel *nd, uint32_t now, bool ours_reach_the_nd)
+{
+    for (int round = 0; round < 32; round++)
+    {
+        bool moved = false;
+        for (;;)
+        {
+            uint8_t out[XMSG_LAPB_N1 + 2];
+            int n = lapb_pull_tx(l, out, sizeof out);
+            CHECK(n >= 0);
+            if (n <= 0)
+            {
+                break;
+            }
+            moved = true;
+            if (ours_reach_the_nd)
+            {
+                nd_receive(nd, out, (size_t)n, now);
+            }
+        }
+        if (nd->answer_due)
+        {
+            nd->answer_due = false;
+            nd_answer(nd, now);
+        }
+        int count = nd->out_count;
+        uint8_t frames[8][4];
+        memcpy(frames, nd->out, sizeof frames);
+        nd->out_count = 0;
+        for (int i = 0; i < count; i++)
+        {
+            moved = true;
+            lapb_rx_frame(l, frames[i], 4, now);
+        }
+        if (!moved)
+        {
+            return;
+        }
+    }
+    CHECK(false); /* the two sides never went quiet: a frame storm */
+}
+
+/* Run both sides for `ms` milliseconds in 10 ms steps. */
+static void nd_run(LapbLink *l, NdModel *nd, uint32_t from, uint32_t ms)
+{
+    for (uint32_t t = from; t <= from + ms; t += 10)
+    {
+        lapb_tick(l, t);
+        nd_tick(nd, t);
+        nd_exchange(l, nd, t, true);
+    }
+}
+
+static void nd_calls_first_after_our_sabm_went_unheard(bool per_pass)
+{
+    /* The case of 2026-12-29: our SABMs went out while the ND was not there to hear them, then
+     * the ND started and called. One exchange, both up, and the ND is never killed. */
+    LapbLink l;
+    NdModel nd;
+    new_link(&l, 100, NULL);
+    lapb_connect(&l, 0);
+    memset(&nd, 0, sizeof nd);
+    nd.per_pass = per_pass;
+    for (uint32_t t = 0; t < 5000; t += 10) /* 5 s of our SABMs into nothing */
+    {
+        lapb_tick(&l, t);
+        nd_exchange(&l, &nd, t, false);
+    }
+    CHECK(!lapb_is_up(&l));
+    nd_start(&nd, 5000);
+    nd_run(&l, &nd, 5000, 60000);
+    CHECK(lapb_is_up(&l));
+    CHECK_EQ((int)nd.state, (int)ND_RUN);
+    CHECK_EQ(nd.kills, 0);
+    CHECK_EQ(nd.sabms_sent, 1);
+    CHECK_EQ(s_c.up_changes, 1); /* up once, never down again */
+}
+
+static void we_call_first_and_the_nd_answers(bool per_pass)
+{
+    LapbLink l;
+    NdModel nd;
+    new_link(&l, 100, NULL);
+    memset(&nd, 0, sizeof nd);
+    nd.per_pass = per_pass;
+    nd_start(&nd, 0);
+    nd.out_count = 0; /* its first SABM is lost; ours gets there first */
+    lapb_connect(&l, 0);
+    nd_run(&l, &nd, 0, 60000);
+    CHECK(lapb_is_up(&l));
+    CHECK_EQ((int)nd.state, (int)ND_RUN);
+    CHECK_EQ(nd.kills, 0);
+    CHECK_EQ(s_c.up_changes, 1);
+}
+
+static void crossed_sabms_bring_both_up_without_a_kill(bool per_pass)
+{
+    /* Both SABMs are on the wire at once (RetroCore D100, 2026-11-09). */
+    LapbLink l;
+    NdModel nd;
+    new_link(&l, 100, NULL);
+    memset(&nd, 0, sizeof nd);
+    nd.per_pass = per_pass;
+    nd_start(&nd, 0);
+    lapb_connect(&l, 0);
+    nd_run(&l, &nd, 0, 60000);
+    CHECK(lapb_is_up(&l));
+    CHECK_EQ((int)nd.state, (int)ND_RUN);
+    CHECK_EQ(nd.kills, 0);
+    CHECK_EQ(s_c.up_changes, 1);
+}
+
+static void a_restarted_nd_is_answered_and_not_killed_again(bool per_pass)
+{
+    /* The ND restarts its link by itself while we are up (its own time-out, or the operator):
+     * it calls again. We answer, stay up, and do not send a SABM back. */
+    LapbLink l;
+    NdModel nd;
+    new_link(&l, 100, NULL);
+    memset(&nd, 0, sizeof nd);
+    nd.per_pass = per_pass;
+    nd_start(&nd, 0);
+    lapb_connect(&l, 0);
+    nd_run(&l, &nd, 0, 10000);
+    CHECK(lapb_is_up(&l));
+    nd_start(&nd, 10010);
+    nd_run(&l, &nd, 10010, 60000);
+    CHECK(lapb_is_up(&l));
+    CHECK_EQ((int)nd.state, (int)ND_RUN);
+    CHECK_EQ(nd.kills, 0);
+    CHECK_EQ(nd.sabms_sent, 1);
+}
+
 static void passive_station_comes_up_on_the_peer_sabm_alone(void)
 {
     /* A station that never sent a SABM has no half of its own to wait for. */
@@ -871,6 +1149,14 @@ int main(void)
     s7_mid_session_sabm_reset();
     answering_the_peer_sabm_brings_the_link_up();
     our_sabm_is_not_sent_again_once_the_peer_sabm_is_answered();
+    nd_calls_first_after_our_sabm_went_unheard(false);
+    nd_calls_first_after_our_sabm_went_unheard(true);
+    we_call_first_and_the_nd_answers(false);
+    we_call_first_and_the_nd_answers(true);
+    crossed_sabms_bring_both_up_without_a_kill(false);
+    crossed_sabms_bring_both_up_without_a_kill(true);
+    a_restarted_nd_is_answered_and_not_killed_again(false);
+    a_restarted_nd_is_answered_and_not_killed_again(true);
     ua_to_our_sabm_alone_brings_the_link_up();
     passive_station_comes_up_on_the_peer_sabm_alone();
     up_callback_fires_once_per_change();
