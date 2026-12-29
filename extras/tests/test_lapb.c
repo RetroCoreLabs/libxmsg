@@ -422,9 +422,9 @@ typedef enum NdState
 typedef struct NdModel
 {
     NdState state;
-    bool per_pass;     /* one answer for all frames that arrive together (see above) */
-    bool answer_due;   /* per pass: something arrived that the ND answers */
-    int kills;         /* SABMs received in RUN */
+    bool per_pass;   /* one answer for all frames that arrive together (see above) */
+    bool answer_due; /* per pass: something arrived that the ND answers */
+    int kills;       /* SABMs received in RUN */
     int sabms_sent;
     uint32_t next_call; /* when the CALLING timer sends the next SABM */
     uint8_t out[8][4];
