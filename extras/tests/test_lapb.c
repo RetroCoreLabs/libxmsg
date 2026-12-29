@@ -157,7 +157,7 @@ static void s1_balanced_bring_up(void)
     CHECK_BYTES(s_c.sent[1], s_c.sent_len[1], "09 01 " L100); /* unsolicited RR */
     CHECK_EQ(lapb_peer_node(&l), 0x0066);
     CHECK_EQ(lapb_state(&l), LAPB_CONNECTED);
-    CHECK(!lapb_is_up(&l)); /* our SABM is not yet acknowledged */
+    CHECK(lapb_is_up(&l)); /* answering the peer's SABM is the one exchange that is needed */
     clear_sent();
 
     deliver(&l, 0, "01 73 " P102); /* RX UA F=1 + node 102 */
@@ -291,23 +291,28 @@ static void s7_mid_session_sabm_reset(void)
 
 /* ------------------------------------------------------------- gating */
 
-static void peer_sabm_alone_does_not_bring_the_link_up(void)
+static void answering_the_peer_sabm_brings_the_link_up(void)
 {
-    /* LapbLinkUpGatingTests: we sent a SABM; the peer's SABM arrives first. CONNECTED, not up. */
+    /* We sent a SABM; the peer's SABM arrives before any UA. Answering it is the one exchange
+     * an ND needs (it is in RUN after our UA and RR), so the link is up and takes data. The UA
+     * for our own SABM, if it still comes, changes nothing and is answered with nothing. */
     LapbLink l;
     new_link(&l, 100, NULL);
     lapb_connect(&l, 0);
     drain(&l);
-    deliver(&l, 0, "01 3F " P102);
-    CHECK_EQ(lapb_state(&l), LAPB_CONNECTED);
     CHECK(!lapb_is_up(&l));
     CHECK_EQ(lapb_tx_free_slots(&l), 0);
-    uint8_t *info;
-    size_t cap;
-    CHECK_EQ(lapb_tx_reserve(&l, &info, &cap), XMSG_ESTATE);
+    deliver(&l, 0, "01 3F " P102);
+    CHECK_EQ(lapb_state(&l), LAPB_CONNECTED);
+    CHECK(lapb_is_up(&l));
+    CHECK_EQ(lapb_tx_free_slots(&l), 7);
+    clear_sent();
     deliver(&l, 0, "01 73 " P102);
     CHECK(lapb_is_up(&l));
     CHECK_EQ(lapb_tx_free_slots(&l), 7);
+    CHECK_EQ(s_c.sent_count, 0);
+    CHECK_EQ(l.vs, 0);
+    CHECK_EQ(l.vr, 0);
 }
 
 /* Live D100, 2026-11-09 23:52 (frame log, lines 4063-4076): the ND's own SABMs were lost while
@@ -345,32 +350,41 @@ static void ua_to_our_sabm_alone_brings_the_link_up(void)
     }
 }
 
-static void unanswered_sabm_is_resent_after_the_peer_sabm(void)
+static void our_sabm_is_not_sent_again_once_the_peer_sabm_is_answered(void)
 {
-    /* Measured 2026-11-09 on RetroCore D100: the SABMs crossed, D100 answered ours with an RR
-     * instead of a UA. Our SABM must be sent again on T1 until a UA arrives. */
+    /* Measured on the real ND-100 (system 210), 2026-12-29, and on RetroCore D100, 2026-11-09:
+     * our SABM went out, the ND's own SABM came, we answered it with UA and RR, and the ND then
+     * sent RRs, never a UA for our SABM. The ND is in RUN from there, and a SABM received in
+     * RUN kills its link. So the link is up, and our SABM is never sent again. */
     LapbLink l;
-    new_link(&l, 101, NULL);
+    new_link(&l, 100, NULL);
     lapb_connect(&l, 0);
     drain(&l);
-    deliver(&l, 10, "01 3F 00 64");
+    deliver(&l, 10, "01 3F 00 D2");
     drain(&l); /* our UA and RR */
-    deliver(&l, 20, "09 01 00 64");
-    CHECK(!lapb_is_up(&l));
-    clear_sent();
-    lapb_tick(&l, 3009);
-    drain(&l);
-    CHECK_EQ(s_c.sent_count, 0); /* T1 runs from the peer SABM at 10 ms */
-    lapb_tick(&l, 3010);
-    drain(&l);
-    CHECK_EQ(s_c.sent_count, 1);
-    CHECK_BYTES(s_c.sent[0], s_c.sent_len[0], "01 3F 00 65");
-    deliver(&l, 3050, "01 73 00 64");
+    CHECK(lapb_is_up(&l));
+    CHECK(s_c.last_up);
+    deliver(&l, 20, "09 01 00 D2"); /* the ND's RR: it is in RUN */
     CHECK(lapb_is_up(&l));
     clear_sent();
-    lapb_tick(&l, 9000); /* T1 stopped by the UA: no more SABMs, no polls */
-    drain(&l);
-    CHECK_EQ(s_c.sent_count, 0);
+    for (uint32_t t = 1000; t <= 20000; t += 1000)
+    {
+        lapb_tick(&l, t);
+        drain(&l);
+        for (int i = 0; i < s_c.sent_count; i++)
+        {
+            CHECK(s_c.sent[i][1] != 0x3F); /* no SABM, whatever else the idle link sends */
+        }
+        clear_sent();
+    }
+    CHECK(lapb_is_up(&l));
+    /* And the link carries data: the first I-frame is N(S)=0, N(R)=0. */
+    CHECK_EQ(send_info(&l, 20010, "AB CD"), XMSG_OK);
+    CHECK_EQ(s_c.sent_count, 1);
+    if (s_c.sent_count == 1)
+    {
+        CHECK_BYTES(s_c.sent[0], s_c.sent_len[0], "09 00 AB CD");
+    }
 }
 
 static void passive_station_comes_up_on_the_peer_sabm_alone(void)
@@ -855,8 +869,8 @@ int main(void)
     s5_gap_single_rej();
     s6_poll_answered_with_final();
     s7_mid_session_sabm_reset();
-    peer_sabm_alone_does_not_bring_the_link_up();
-    unanswered_sabm_is_resent_after_the_peer_sabm();
+    answering_the_peer_sabm_brings_the_link_up();
+    our_sabm_is_not_sent_again_once_the_peer_sabm_is_answered();
     ua_to_our_sabm_alone_brings_the_link_up();
     passive_station_comes_up_on_the_peer_sabm_alone();
     up_callback_fires_once_per_change();

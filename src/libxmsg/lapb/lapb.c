@@ -406,18 +406,22 @@ static void handle_unnumbered(LapbLink *l, const LapbFrameView *v, uint32_t now)
          */
         capture_node(l, v);
         l->peer_sabm_answered = true;
+        /* Answering the peer's SABM with UA is the ONE exchange that brings the link up; a SABM
+         * of our own that went out before and got no UA is not waited for and never sent again.
+         * SINTRAN's link handler goes CALLING -> CONNECT on our UA and CONNECT -> RUN on the RR
+         * below, never answers a SABM once it runs, and a SABM received in RUN KILLS its link
+         * (NDInsight SINTRAN/XMSG/DOC/HDLC-LINK-BRINGUP-STATES-2026-11-10.md, sections 4.4 and
+         * 7.1, 7.4). Measured on the real ND-100 (system 210), 2026-12-29: it called first, we
+         * answered, and then sent our own SABM again every second because it had no UA: 157
+         * SABMs, each answered by a restart of the ND's link (its SABM, then RR, then our next
+         * SABM), and the link never counted as up. The same on RetroCore D100, 2026-11-09, was
+         * read then as "send it again until a UA comes", which only worked by killing D100's
+         * link once more. */
+        l->our_sabm_acked = true;
         reset_variables(l);
         stop_t1(l);
         set_state(l, LAPB_CONNECTED, "SABM received");
         start_t3(l, now);
-        if (!l->our_sabm_acked)
-        {
-            /* Our own SABM is still unanswered, and the link is not up until it is. Keep T1
-             * running so it is sent again. Measured 2026-11-09 on RetroCore D100: its SABM
-             * crossed ours and it answered ours with an RR instead of a UA; with T1 stopped here
-             * (as the C# LapbLayer does) nothing was ever resent and the link stayed half up. */
-            start_t1(l, now);
-        }
         queue_unnumbered(l, (uint8_t)LAPB_U_UA, true);
         queue_supervisory(l, (uint8_t)LAPB_S_RR, false);
         break;
