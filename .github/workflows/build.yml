@@ -86,6 +86,10 @@ jobs:
   host-macos:
     name: macOS clang
     runs-on: macos-latest
+    # Not required: GitHub often has no macOS machine free ("The job was not acquired by Runner of
+    # type hosted", three runs in one day), and that turned the whole run red with our code never
+    # run. A red macOS job no longer fails the run, so read this job's own mark for macOS faults.
+    continue-on-error: true
     steps:
       - uses: actions/checkout@v7
       - name: Configure
